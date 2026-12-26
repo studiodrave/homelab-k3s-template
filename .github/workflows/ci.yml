@@ -44,14 +44,15 @@ jobs:
           pip install --quiet ansible-lint pyyaml
           sudo apt-get install -y -qq qrencode   # Wi-Fi QR cards (openwrt.yml)
           ansible-galaxy collection install -r requirements.yml
-      - name: Lint
-        run: ansible-lint playbooks/
+      # Always the examples: a private repo's live secrets.sops.yml can't be decrypted here (no key).
       - name: Use the example inventory
         run: |
-          if [ -f inventory/hosts.yml ]; then echo "live inventory present (private repo): skipping"; exit 0; fi
+          rm -f inventory/group_vars/all/secrets.sops.yml
           cp inventory/hosts.yml.example inventory/hosts.yml
           cp inventory/group_vars/all/vars.yml.example inventory/group_vars/all/vars.yml
           cp inventory/group_vars/all/secrets.sops.yml.example inventory/group_vars/all/secrets.yml
+      - name: Lint
+        run: ansible-lint playbooks/
       - name: Render OpenWrt config (wifi_radios auto, then explicit)
         run: |
           ansible-playbook playbooks/openwrt.yml && ls -l ../openwrt
