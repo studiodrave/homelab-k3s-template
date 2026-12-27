@@ -205,6 +205,7 @@
           ansible.builtin.command: netbird status
           register: netbird_status
           changed_when: false
+          check_mode: false   # read-only; --check would skip it and think NetBird is down
           failed_when: false
 
         - name: Join the NetBird network
