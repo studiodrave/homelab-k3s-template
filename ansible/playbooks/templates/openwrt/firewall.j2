@@ -80,6 +80,8 @@ config rule
 	option src '{{ v.name }}'
 	option dest 'wan'
 	option dest_ip '{{ upstream_lan }}'
+	# 'all': without it fw4 matches TCP and UDP only, and ping etc. would still get through
+	option proto 'all'
 	option target 'REJECT'
 {% endif %}
 {% if v.force_dns | default(false) %}

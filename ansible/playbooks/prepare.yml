@@ -176,10 +176,17 @@
               # accepted" mark, so every NetworkPolicy was skipped on routing peers. This range clears
               # kube-proxy's 0x4000/0x8000 and kube-router's 0x10000/0x20000 (netbird/client/net/fwmark.go).
               Environment=NB_FWMARK_BASE=0x1bd00000
+          notify: Restart netbird
 
         - name: Install NetBird
           ansible.builtin.apt:
             name: netbird
+
+        - name: Check NetBird reads NB_FWMARK_BASE (verified in 0.85.2; apt won't upgrade an installed one)
+          ansible.builtin.command: netbird version
+          register: netbird_version
+          changed_when: false
+          failed_when: netbird_version.stdout is version('0.85.2', '<')
 
         - name: Install NetBird service
           ansible.builtin.command: netbird service install
@@ -324,6 +331,22 @@
       ansible.builtin.systemd_service:
         name: ssh
         state: restarted
+
+    # Before netbird-lb-fix (handlers run in this order), so the new mark rule meets a NetBird
+    # already on the new marks. One node at a time, each back on management before the next:
+    # the routing peers fail over to each other.
+    - name: Restart netbird
+      ansible.builtin.shell: |
+        systemctl daemon-reload
+        systemctl restart netbird
+        for _ in $(seq 60); do
+          [[ $(netbird status) == *"Management: Connected"* ]] && exit 0
+          sleep 2
+        done
+        exit 1
+      args: { executable: /bin/bash }
+      throttle: 1
+      changed_when: true
 
     - name: Restart netbird-lb-fix
       ansible.builtin.systemd_service:
