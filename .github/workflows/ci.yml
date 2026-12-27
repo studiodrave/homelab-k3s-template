@@ -39,11 +39,19 @@ jobs:
       run: { working-directory: ansible }
     steps:
       - uses: actions/checkout@v7
+      # Collections cached per requirements.yml: Galaxy is only needed when a version changes.
+      - uses: actions/cache@v6
+        id: collections
+        with:
+          path: ~/.ansible/collections
+          key: ansible-collections-${{ hashFiles('ansible/requirements.yml') }}
       - name: Install Ansible
         run: |
           pip install --quiet ansible-lint pyyaml
           sudo apt-get install -y -qq qrencode   # Wi-Fi QR cards (openwrt.yml)
-          ansible-galaxy collection install -r requirements.yml
+      - name: Install collections
+        if: steps.collections.outputs.cache-hit != 'true'
+        run: ansible-galaxy collection install -r requirements.yml
       # Always the examples: a private repo's live secrets.sops.yml can't be decrypted here (no key).
       - name: Use the example inventory
         run: |
