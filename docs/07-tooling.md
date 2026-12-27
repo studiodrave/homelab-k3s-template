@@ -35,7 +35,10 @@
    bucket (watch the 10 GB budget).
 5. **NUT** (UPS monitoring), for a clean shutdown on power loss.
 6. **Reloader**, to restart pods automatically when their secret or ConfigMap changes.
-7. **NetworkPolicies**: default-deny inside namespaces. K3s already enforces them.
+7. **NetworkPolicies for monitoring and cert-manager**: every app namespace has a default-deny
+   policy (`default`, next to its manifest). These two still don't: monitoring scrapes everything,
+   and a cert-manager webhook mistake blocks every apply. Enforced only with NetBird's
+   `NB_FWMARK_BASE` set (prepare.yml): its default marks collide with kube-router's.
 
 ## Deliberately not included
 

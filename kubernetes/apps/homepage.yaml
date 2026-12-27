@@ -2,7 +2,9 @@
 # gethomepage.dev/enabled: "true" (+ name/group/icon) shows up on its own.
 apiVersion: v1
 kind: Namespace
-metadata: { name: homepage }
+metadata:
+  name: homepage
+  labels: { pod-security.kubernetes.io/enforce: restricted }
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -73,28 +75,37 @@ spec:
   template:
     metadata: { labels: { app: homepage } }
     spec:
-      serviceAccountName: homepage
+      serviceAccountName: homepage   # reads Ingresses for discovery: keeps its token
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: homepage
           image: ghcr.io/gethomepage/homepage:v2.11.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           env:
             - { name: HOMEPAGE_ALLOWED_HOSTS, value: "home.${DOMAIN}" }
           ports: [{ name: http, containerPort: 3000 }]
           volumeMounts:
+            - { name: config-dir, mountPath: /app/config }   # writable: non-root homepage seeds default files here
             - { name: config, mountPath: /app/config/kubernetes.yaml, subPath: kubernetes.yaml }
             - { name: config, mountPath: /app/config/settings.yaml, subPath: settings.yaml }
             - { name: config, mountPath: /app/config/widgets.yaml, subPath: widgets.yaml }
             - { name: config, mountPath: /app/config/services.yaml, subPath: services.yaml }
             - { name: config, mountPath: /app/config/bookmarks.yaml, subPath: bookmarks.yaml }
             - { name: config, mountPath: /app/config/docker.yaml, subPath: docker.yaml }
-            - { name: logs, mountPath: /app/config/logs }
           resources:
             requests: { cpu: 10m, memory: 64Mi }
             limits: { memory: 256Mi }
       volumes:
         - name: config
           configMap: { name: homepage }
-        - name: logs
+        - name: config-dir
           emptyDir: {}
 ---
 apiVersion: v1
@@ -121,3 +132,19 @@ spec:
           - path: /
             pathType: Prefix
             backend: { service: { name: homepage, port: { number: 80 } } }
+---
+# Default deny for this namespace: only the flows below. See docs/07-tooling.md (NetworkPolicies).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default, namespace: homepage }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } } }]
+      ports: [{ port: 3000, protocol: TCP }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - ports: [{ port: 6443, protocol: TCP }]   # kube-apiserver (policies see the server node IPs, after DNAT)

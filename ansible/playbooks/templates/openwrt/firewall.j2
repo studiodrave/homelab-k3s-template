@@ -71,6 +71,17 @@ config rule
 	option dest_port '53 67'
 	option target 'ACCEPT'
 {% endif %}
+{% if upstream_lan | default('') and not v.upstream_lan_access | default(false) %}
+
+# Behind the ISP router, "wan" also holds its LAN (household devices, its admin page): a
+# compromised device or pod here must not reach it. Replies to players there still pass.
+config rule
+	option name 'Block-UpstreamLAN-{{ v.name }}'
+	option src '{{ v.name }}'
+	option dest 'wan'
+	option dest_ip '{{ upstream_lan }}'
+	option target 'REJECT'
+{% endif %}
 {% if v.force_dns | default(false) %}
 
 config rule
@@ -99,6 +110,7 @@ config redirect
 	option dest_port '{{ f.port }}'
 	option proto '{{ proto }}'
 	option target 'DNAT'
+	option reflection '0'   # LAN players use the AdGuard rewrite to the LoadBalancer IP
 {% endfor %}
 {% for v in vlans if v.services | default(false) or v.games | default(false) %}
 

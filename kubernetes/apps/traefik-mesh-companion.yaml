@@ -74,3 +74,19 @@ spec:
           resources:
             requests: { cpu: 5m, memory: 16Mi }
             limits: { memory: 64Mi }
+---
+# Default deny for this namespace: only the flows below. See docs/07-tooling.md (NetworkPolicies).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default, namespace: traefik-mesh-companion }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - ports: [{ port: 6443, protocol: TCP }]   # kube-apiserver (policies see the server node IPs, after DNAT)
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: uptime-kuma } } }]
+      ports: [{ port: 3001, protocol: TCP }]

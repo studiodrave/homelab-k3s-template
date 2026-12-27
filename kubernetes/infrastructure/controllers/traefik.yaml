@@ -1,6 +1,8 @@
 apiVersion: v1
 kind: Namespace
-metadata: { name: traefik }
+metadata:
+  name: traefik
+  labels: { pod-security.kubernetes.io/enforce: restricted }
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
@@ -46,3 +48,19 @@ spec:
         metallb.io/loadBalancerIPs: ${TRAEFIK_IP}
       spec:
         externalTrafficPolicy: Local   # keep real client IPs (access logs, IP allowlists, SSO)
+---
+# Default deny for this namespace: only the flows below. See docs/07-tooling.md (NetworkPolicies).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default, namespace: traefik }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{ port: 8000, protocol: TCP }, { port: 8443, protocol: TCP }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to: [{ namespaceSelector: {} }]   # every backend
+    - ports: [{ port: 6443, protocol: TCP }]   # kube-apiserver (policies see the server node IPs, after DNAT)

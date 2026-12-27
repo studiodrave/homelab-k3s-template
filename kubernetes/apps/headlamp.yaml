@@ -5,7 +5,9 @@
 #   kubectl -n headlamp get secret headlamp-user -o jsonpath='{.data.token}' | base64 -d
 apiVersion: v1
 kind: Namespace
-metadata: { name: headlamp }
+metadata:
+  name: headlamp
+  labels: { pod-security.kubernetes.io/enforce: restricted }
 ---
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: HelmRepository
@@ -27,10 +29,12 @@ spec:
   values:
     pluginsManager:
       enabled: true
+      baseImage: node:24-alpine   # not lts-alpine: plugin code runs in the browser with your token
       config:
         plugins:
           - name: flux
             source: https://artifacthub.io/packages/headlamp/headlamp-plugins/headlamp_flux
+            version: 0.8.0
     ingress:
       enabled: true
       annotations:
@@ -68,8 +72,23 @@ kind: ClusterRole
 metadata: { name: headlamp-scale }
 rules:
   - apiGroups: [apps]
-    resources: [deployments/scale]
+    resources: [deployments/scale]   # only replicas: patch on deployments would let the token change images
     verbs: [get, update, patch]
-  - apiGroups: [apps]
-    resources: [deployments]
-    verbs: [patch]
+---
+# Default deny for this namespace: only the flows below. See docs/07-tooling.md (NetworkPolicies).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default, namespace: headlamp }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } } }]
+      ports: [{ port: 4466, protocol: TCP }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - ports: [{ port: 6443, protocol: TCP }]   # kube-apiserver (policies see the server node IPs, after DNAT)
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16] } }]
+      ports: [{ port: 443, protocol: TCP }]

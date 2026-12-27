@@ -172,6 +172,10 @@
             content: |
               [Service]
               Environment=NB_SKIP_NFTABLES_CHECK=true
+              # NetBird's default marks (0x1bdXX) carry bit 0x10000, kube-router's hardcoded "policy
+              # accepted" mark, so every NetworkPolicy was skipped on routing peers. This range clears
+              # kube-proxy's 0x4000/0x8000 and kube-router's 0x10000/0x20000 (netbird/client/net/fwmark.go).
+              Environment=NB_FWMARK_BASE=0x1bd00000
 
         - name: Install NetBird
           ansible.builtin.apt:
@@ -204,7 +208,7 @@
           no_log: true
 
         # netbirdio/netbird#6022: NetBird drops routed traffic that kube-proxy DNATs (a MetalLB IP
-        # -> pod) because its mark isn't 0x1bd20. Re-stamp it just before NetBird's mangle FORWARD
+        # -> pod) because its mark isn't NetBird's "redirected" mark. Re-stamp it just before NetBird's mangle FORWARD
         # check, only for the LoadBalancer IPs. Own table: NetBird never touches it. Remove once
         # netbirdio/netbird#6802 (ct mark) ships.
         - name: Install the NetBird LoadBalancer mark fix
@@ -217,7 +221,7 @@
               table inet netbird-lb-fix {
                 chain forward {
                   type filter hook forward priority mangle - 1; policy accept;
-                  iifname "wt0" ct status dnat ct original ip daddr { {{ adguard_ip }}, {{ metallb_range }} } meta mark set 0x1bd20
+                  iifname "wt0" ct status dnat ct original ip daddr { {{ adguard_ip }}, {{ metallb_range }} } meta mark set 0x1bd00020   # NB_FWMARK_BASE + 0x20 (redirected)
                 }
               }
           notify: Restart netbird-lb-fix

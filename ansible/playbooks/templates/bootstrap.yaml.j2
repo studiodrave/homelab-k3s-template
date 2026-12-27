@@ -55,7 +55,7 @@ apiVersion: v1
 kind: Secret
 metadata: { name: cloudflare, namespace: ddns }
 stringData:
-  CLOUDFLARE_API_TOKEN: {{ cloudflare_api_token | to_json }}
+  CLOUDFLARE_API_TOKEN: {{ cloudflare_ddns_token | default(cloudflare_api_token) | to_json }}
 {% endif %}
 ---
 apiVersion: v1

@@ -1,7 +1,7 @@
 # Cloudflare Tunnel with OpenTofu (cloudflare/main.tf): the tunnel, the hosts it forwards to Traefik
 # and their DNS records, then its token into the cluster for cloudflared (kubernetes/apps/cloudflared.yaml).
-# Values come from vars.yml; the state lives in the etcd-backup bucket. cloudflare_api_token needs
-# Account > Cloudflare Tunnel > Edit on top of the DNS permissions cert-manager uses.
+# Values come from vars.yml; the state lives in the etcd-backup bucket. It uses cloudflare_tofu_token
+# (Account > Cloudflare Tunnel > Edit + Zone > DNS > Edit), which never goes into the cluster.
 #   make cloudflare            apply
 #   make cloudflare CHECK=1    show what would change (tofu plan)
 - name: Cloudflare Tunnel
@@ -25,7 +25,7 @@
           public_hosts: "{{ public_hosts }}"
           origin: https://traefik.traefik.svc.cluster.local
       environment:
-        CLOUDFLARE_API_TOKEN: "{{ cloudflare_api_token }}"
+        CLOUDFLARE_API_TOKEN: "{{ cloudflare_tofu_token | default(cloudflare_api_token) }}"
         AWS_ENDPOINT_URL_S3: "https://{{ s3_endpoint_host }}"
         AWS_ACCESS_KEY_ID: "{{ s3_access_key }}"
         AWS_SECRET_ACCESS_KEY: "{{ s3_secret_key }}"

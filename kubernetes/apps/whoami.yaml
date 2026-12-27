@@ -2,7 +2,9 @@
 # https://whoami.${DOMAIN} should load with a valid certificate. Delete once you trust it.
 apiVersion: v1
 kind: Namespace
-metadata: { name: whoami }
+metadata:
+  name: whoami
+  labels: { pod-security.kubernetes.io/enforce: restricted }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -13,10 +15,20 @@ spec:
   template:
     metadata: { labels: { app: whoami } }
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: whoami
           image: traefik/whoami:v1.12.0
-          ports: [{ containerPort: 80 }]
+          args: [--port, "8080"]   # non-root: no port below 1024
+          ports: [{ containerPort: 8080 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           resources:
             requests: { cpu: 10m, memory: 16Mi }
             limits: { memory: 32Mi }
@@ -26,7 +38,7 @@ kind: Service
 metadata: { name: whoami, namespace: whoami }
 spec:
   selector: { app: whoami }
-  ports: [{ port: 80 }]
+  ports: [{ port: 80, targetPort: 8080 }]
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -48,3 +60,17 @@ spec:
           - path: /
             pathType: Prefix
             backend: { service: { name: whoami, port: { number: 80 } } }
+---
+# Default deny for this namespace: only the flows below. See docs/07-tooling.md (NetworkPolicies).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default, namespace: whoami }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } } }]
+      ports: [{ port: 8080, protocol: TCP }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
