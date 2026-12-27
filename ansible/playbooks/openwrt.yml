@@ -24,6 +24,13 @@
         mode: "0600"
       when: port_forwards | default([]) | length > 0
 
+    - name: Render the access point script (wifi_ap)
+      ansible.builtin.template:
+        src: openwrt/ap.sh.j2
+        dest: "{{ out_dir }}/ap.sh"
+        mode: "0600"
+      when: wifi_ap | default(false) | bool
+
     - name: Remove the other Wi-Fi mode's file, so a stale one is never copied to the router
       ansible.builtin.file:
         path: "{{ out_dir }}/{{ 'wireless' if wifi_file == 'wireless.sh' else 'wireless.sh' }}"

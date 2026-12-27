@@ -102,8 +102,14 @@ port_forward_rate: 20/minute                     # new connections per source ad
 #   wifi_radios:
 #     radio0: { band: 5g, channel: 36, htmode: VHT80, path: "REPLACE/with/stock/radio0/path" }
 #     radio1: { band: 2g, channel: 1,  htmode: HT20,  path: "REPLACE/with/stock/radio1/path" }
+#
+# wifi_ap: true when a separate OpenWrt device broadcasts the Wi-Fi (the router's radios are weak,
+# dead or far away). Renders openwrt/ap.sh, which turns a fresh install into a dumb AP: plug it into
+# one of router_trunk_ports, give it a dhcp_reservations entry on Mgmt, and run wireless.sh on the
+# AP instead of the router (wifi_radios: auto). See docs/02-network.md.
 wifi_country: CA
 wifi_radios: auto
+wifi_ap: false
 wifi_ssids:
   trusted: HomeLab
   iot: HomeLab-IoT
