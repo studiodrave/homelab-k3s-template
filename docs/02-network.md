@@ -82,8 +82,8 @@ it stays in the gitignored `openwrt/` folder: print it, don't commit or share it
 > can hang the router at boot. To migrate, copy individual `/etc/config/*` files (or re-render
 > these) and re-apply them.
 
-1. Connect your laptop to **router port lan2–lan4**. Those ports become Trusted access ports,
-   so you keep access after the switch to VLANs.
+1. Connect your laptop to a port listed in **`router_access_ports.trusted`**. It stays a Trusted
+   access port, so you keep access after the switch to VLANs.
 2. Give the router your SSH key first, and check you can log in with it: in LuCI, **System →
    Administration → SSH-Keys**, paste your public key (`~/.ssh/id_ed25519.pub`). The rendered
    `dropbear` turns password logins off, so the key is your way in (LuCI keeps the root password).

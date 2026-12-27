@@ -10,6 +10,14 @@
     # wifi_radios: auto -> wireless.sh (keeps the router's radios); a dict -> a full wireless file.
     wifi_file: "{{ 'wireless.sh' if wifi_radios == 'auto' else 'wireless' }}"
   tasks:
+    - name: Check the swconfig settings
+      ansible.builtin.assert:
+        that:
+          - router_swconfig.device is defined and router_swconfig.cpu_port is defined
+          - router_swconfig.wan_port is not defined or (router_swconfig.wan_vid | default(2)) not in (vlans | map(attribute='id'))
+        fail_msg: "router_switch: swconfig needs router_swconfig.device and .cpu_port, and a wan_vid no VLAN uses (see vars.yml.example)"
+      when: router_switch | default('dsa') == 'swconfig'
+
     - name: Render UCI files
       ansible.builtin.template:
         src: "openwrt/{{ item }}.j2"

@@ -35,7 +35,18 @@ vlans:
   - { name: guest,   id: 50, net: 10.10.50, force_dns: true }
   - { name: mgmt,    id: 99, net: 10.10.99, router_admin: true }
 
-# DSA port names on the router (Archer A6 v3: lan1-lan4 + wan).
+# Router ports. Two switch drivers exist in OpenWrt; `ls /sys/class/net` on the router tells which:
+#   dsa (default, most boards since 21.02): ports are interfaces named lan1..lanN / wan (or eth1, port1...).
+#   swconfig (older ath79/ramips boards, e.g. Archer C7 v5): one eth0 + a switch; ports are switch
+#   port NUMBERS. Copy them from the stock /etc/config/network (`config switch_vlan` ports) and the
+#   OpenWrt wiki page of your device. Example (Archer C7 v5: CPU 0, WAN 1, LAN 2-5):
+#     router_switch: swconfig
+#     router_swconfig: { name: switch0, device: eth0, cpu_port: 0, wan_port: 1 }   # WAN -> eth0.2 (wan_vid)
+#     router_wan_port: eth0.2
+#     router_trunk_ports: [2]
+#     router_access_ports: { trusted: [3, 4, 5] }
+router_switch: dsa
+router_wan_port: wan                             # the WAN device: wan (most DSA boards), eth1, eth0.2 (swconfig)...
 router_trunk_ports: [lan1]                       # to the managed switch: every VLAN tagged
 # trunk_untagged: mgmt                           # switch admin stuck on VLAN 1 (TL-SG108E): Mgmt goes untagged on the trunk
 router_access_ports: { trusted: [lan2, lan3, lan4] }

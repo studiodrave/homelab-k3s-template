@@ -67,8 +67,8 @@ jobs:
         run: |
           ansible-playbook playbooks/openwrt.yml && ls -l ../openwrt
           shellcheck ../openwrt/wireless.sh
-          ansible-playbook playbooks/openwrt.yml -e '{"wifi_ap": true, "trunk_untagged": "mgmt"}'
-          shellcheck ../openwrt/ap.sh ../tests/openwrt-ap.sh && ../tests/openwrt-ap.sh   # ap.sh in an OpenWrt container
+          ansible-playbook playbooks/openwrt.yml -e '{"wifi_ap": true}' && shellcheck ../openwrt/ap.sh
+          shellcheck ../tests/openwrt.sh && ../tests/openwrt.sh   # DSA + swconfig routers and ap.sh, in an OpenWrt container
           ansible-playbook playbooks/openwrt.yml -e '{"wifi_radios": {"radio0": {"band": "5g", "channel": 36, "htmode": "VHT80", "path": "x"}, "radio1": {"band": "2g", "channel": 1, "htmode": "HT20", "path": "y"}}}'
           test -f ../openwrt/wireless && test ! -e ../openwrt/wireless.sh
       - name: Render bootstrap secrets + Alertmanager config
