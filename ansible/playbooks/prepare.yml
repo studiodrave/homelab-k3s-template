@@ -186,6 +186,7 @@
           ansible.builtin.command: netbird version
           register: netbird_version
           changed_when: false
+          check_mode: false   # read-only, and --check needs the version too
           failed_when: netbird_version.stdout is version('0.85.2', '<')
 
         - name: Install NetBird service
