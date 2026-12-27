@@ -348,6 +348,10 @@
         exit 1
       args: { executable: /bin/bash }
       throttle: 1
+      # Run on the node, polled over fresh connections: when Ansible itself comes in over NetBird
+      # through this peer, the restart cuts its SSH session (the route fails over to another peer).
+      async: 180
+      poll: 5
       changed_when: true
 
     - name: Restart netbird-lb-fix
