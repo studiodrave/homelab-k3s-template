@@ -6,6 +6,7 @@ config defaults
 	option output 'ACCEPT'
 	option forward 'REJECT'
 	option synflood_protect '1'
+	option drop_invalid '1'
 	# routing at line rate on routers with a hardware flow table (e.g. MediaTek MT7621); harmless elsewhere
 	option flow_offloading '1'
 	option flow_offloading_hw '1'
@@ -13,11 +14,14 @@ config defaults
 config zone
 	option name 'wan'
 	list network 'wan'
-	option input 'REJECT'
+	# DROP, not REJECT: under a flood, REJECT answers every junk packet (upload and CPU).
+	option input 'DROP'
 	option output 'ACCEPT'
-	option forward 'REJECT'
+	option forward 'DROP'
 	option masq '1'
 	option mtu_fix '1'
+	option log '1'
+	option log_limit '5/minute'
 {% for v in vlans %}
 
 # --- {{ v.name }} (VLAN {{ v.id }}) ---
@@ -98,6 +102,12 @@ config rule
 
 {% if port_forwards | default([]) | length > 0 %}
 # --- Port forwards (port_forwards in vars.yml) ---
+# Per-source connection limits on these ports: port-forward-limits.nft, copied to /etc.
+config include 'port_forward_limits'
+	option type 'nftables'
+	option path '/etc/port-forward-limits.nft'
+	option position 'table-post'
+
 # WAN -> a MetalLB IP, for what the Cloudflare Tunnel can't carry (game servers). Behind the ISP
 # router (wan_proto dhcp) it needs the same ports forwarded to this router's WAN address too.
 {% for f in port_forwards %}

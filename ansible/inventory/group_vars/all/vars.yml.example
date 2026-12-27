@@ -85,6 +85,8 @@ cloudflare_tunnel_name: homelab
 # At home, add an AdGuard rewrite <name>.<domain> -> the forward's IP (the wildcard points at Traefik).
 direct_hosts: []                                 # names under domain, e.g. [mc]
 port_forwards: []                                # e.g. [{ name: minecraft, ip: 10.10.20.210, port: 25565, proto: tcp }]
+                                                 # limit: "50/second" caps a port's total packets (Steam query ports)
+port_forward_rate: 20/minute                     # new connections per source address, per minute, on those ports
 
 # --- Wi-Fi ----------------------------------------------------------------------
 # wifi_radios: auto (recommended) renders openwrt/wireless.sh instead of a wireless file. Run it on

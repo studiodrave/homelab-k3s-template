@@ -67,6 +67,8 @@ it stays in the gitignored `openwrt/` folder: print it, don't commit or share it
    ```sh
    scp -O openwrt/{network,dhcp,firewall,dropbear} root@192.168.1.1:/etc/config/
    scp -O openwrt/wireless root@192.168.1.1:/etc/config/   # explicit mode only
+   # with port_forwards: the firewall includes it, so copy it with the firewall file
+   scp -O openwrt/port-forward-limits.nft root@192.168.1.1:/etc/
    ssh root@192.168.1.1 reboot
    ```
 5. Reconnect: the router is now `10.10.10.1`. Check you can log in and reach the internet.
