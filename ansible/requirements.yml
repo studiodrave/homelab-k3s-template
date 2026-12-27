@@ -1,10 +1,21 @@
+# Straight from GitHub, not galaxy.ansible.com: one less service to be up for CI and `make`.
 collections:
-  - name: ansible.posix
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
     version: 2.2.2
-  - name: community.general     # terraform module (make netbird)
+  - name: https://github.com/ansible-collections/community.general.git   # terraform module (make netbird)
+    type: git
     version: 13.5.0
-  - name: community.sops
+  - name: https://github.com/ansible-collections/community.sops.git
+    type: git
     version: 2.5.2
+  # Dependencies of the two above, listed so ansible-galaxy doesn't go to Galaxy for them.
+  - name: https://github.com/ansible-collections/community.library_inventory_filtering.git
+    type: git
+    version: 1.1.5
+  - name: https://github.com/ansible-collections/ansible.utils.git
+    type: git
+    version: v6.1.1
   - name: https://github.com/k3s-io/k3s-ansible.git
     type: git
     version: 1.3.0
