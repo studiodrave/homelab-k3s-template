@@ -52,13 +52,15 @@ jobs:
       - name: Install collections
         if: steps.collections.outputs.cache-hit != 'true'
         run: ansible-galaxy collection install -r requirements.yml
-      # Always the examples: a private repo's live secrets.sops.yml can't be decrypted here (no key).
-      - name: Use the example inventory
+      # The real hosts and vars where they exist (private repo), the examples otherwise (template).
+      # Secrets are always the example's placeholders: CI has no key, and doesn't need one to check.
+      - name: Inventory, with placeholder secrets
         run: |
-          rm -f inventory/group_vars/all/secrets.sops.yml
-          cp inventory/hosts.yml.example inventory/hosts.yml
-          cp inventory/group_vars/all/vars.yml.example inventory/group_vars/all/vars.yml
-          cp inventory/group_vars/all/secrets.sops.yml.example inventory/group_vars/all/secrets.yml
+          G=inventory/group_vars/all
+          rm -f $G/secrets.sops.yml
+          cp $G/secrets.sops.yml.example $G/secrets.yml
+          [ -f inventory/hosts.yml ] || cp inventory/hosts.yml.example inventory/hosts.yml
+          [ -f $G/vars.yml ] || cp $G/vars.yml.example $G/vars.yml
       - name: Lint
         run: ansible-lint playbooks/
       - name: Render OpenWrt config (wifi_radios auto, then explicit)
