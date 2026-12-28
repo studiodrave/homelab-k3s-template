@@ -20,6 +20,15 @@ expect "$out" "'lan1:u*'" router-dsa
 expect "$out" "network.trusted.device='br-lan.10'" router-dsa
 echo "ok: router, DSA"
 
+# PPPoE: the modem's admin page in its own zone, reached from router_admin VLANs only (not guest).
+render fw '{"wan_proto": "pppoe"}'   # the inventory's VLANs: trusted is router_admin, guest is not
+out=$(docker run --rm -i "$IMAGE" sh -c 'cat > /etc/config/firewall && uci show firewall' < "$OUT/fw/firewall")
+expect "$out" "name='modem'" router-firewall
+fw=$(awk -F"'" '/@forwarding\[[0-9]+\]\.src=/ {s = $2} /@forwarding\[[0-9]+\]\.dest=/ {print " " s " " $2}' <<< "$out")
+expect "$fw" " trusted modem" router-firewall
+! grep -q " guest modem" <<< "$fw" || { echo "FAIL (router-firewall): guest reaches the modem"; exit 1; }
+echo "ok: router, firewall (modem zone)"
+
 render sw '{"router_switch": "swconfig", "router_swconfig": {"name": "switch0", "device": "eth0", "cpu_port": 0, "wan_port": 1}, "router_wan_port": "eth0.2", "router_trunk_ports": [2], "router_access_ports": {"trusted": [3, 4], "gaming": [5]}, "trunk_untagged": "mgmt"}'
 out=$(parse "$OUT/sw/network")
 expect "$out" "network.wan.device='eth0.2'" router-swconfig
@@ -82,6 +91,15 @@ expect "$out" "ports='0t 1t 2t 3t 4t 5t'" swconfig   # Wi-Fi VLANs tagged
 expect "$out" "network.br_trusted.ports='eth0.10'" swconfig
 ! grep -q "network.lan=" <<< "$out" || { echo "FAIL (swconfig): lan still there"; exit 1; }
 echo "ok: access point, swconfig"
+
+# Two CPU ports (e.g. Archer C7 v2: '0t' on LAN, '6t' on WAN) and a LAN MAC override on br-lan.
+out=$(run "$(sed -e "s/'1 0t'/'1 6t'/" -e "/list ports 'eth0.1'/a\\
+	option macaddr 'aa:bb:cc:00:00:01'" <<< "$swconfig")")
+expect "$out" "ports='0t 1 2 3 4 5'" swconfig-2cpu
+! grep -q "6t" <<< "$out" || { echo "FAIL (swconfig-2cpu): second CPU port in a trunk"; echo "$out"; exit 1; }
+expect "$out" "network.mgmt.macaddr='aa:bb:cc:00:00:01'" swconfig-2cpu
+expect "$out" "network.br_guest.ipv6='0'" swconfig-2cpu
+echo "ok: access point, swconfig, two CPU ports"
 
 out=$(run "$dsa")
 expect "$out" "network.mgmt.device='br-lan.99'" dsa

@@ -20,7 +20,9 @@ if uci -q get network.@switch[0] >/dev/null; then
   # swconfig: the CPU port is the one tagged in the stock LAN VLAN ("0t"), its device is eth0.N.
   CPU=$(uci get network.@switch_vlan[0].ports | tr ' ' '\n' | sed -n 's/t$//p' | head -n 1)
   ETH=$(uci get "network.$BR.ports" | xargs -n1 | head -n 1 | cut -d. -f1)
-  PORTS=$(uci show network | sed -n "s/^network\.@switch_vlan\[[0-9]*\]\.ports='\(.*\)'$/\1/p" | tr ' ' '\n' | grep -v "^${CPU}t\?$" | sort -u | xargs)
+  [ -n "$CPU" ] || { echo "no tagged CPU port in the stock switch config: set it up by hand" >&2; exit 1; }
+  # Stock configs tag only CPU ports (two on some boards, e.g. '0t' and '6t'): keep the untagged ones.
+  PORTS=$(uci show network | sed -n "s/^network\.@switch_vlan\[[0-9]*\]\.ports='\(.*\)'$/\1/p" | tr ' ' '\n' | grep -v 't$' | sort -u | xargs)
   while uci -q delete network.@switch_vlan[0]; do :; done
   i=0
   # vlan id tagged? (Mgmt untagged when the router's trunk sends it untagged)
@@ -34,6 +36,7 @@ if uci -q get network.@switch[0] >/dev/null; then
     uci set "network.$s.vid=$id"
     uci set "network.$s.ports=${CPU}t$p"
   done
+  MAC=$(uci -q get "network.$BR.macaddr" || true)   # the board's LAN MAC, if it overrides eth0's
   uci delete "network.$BR"
   dev() { echo "$ETH.$1"; }
 else
@@ -55,11 +58,13 @@ for s in lan wan wan6; do uci -q delete "network.$s" || true; done
 uci set network.mgmt=interface
 uci set network.mgmt.device="$(dev {{ mgmt.id }})"
 uci set network.mgmt.proto=dhcp
+[ -z "${MAC:-}" ] || uci set network.mgmt.macaddr="$MAC"   # the Mgmt DHCP reservation uses the LAN MAC
 {% for v in wifi_vlans %}
 # {{ v.name }}: bridged to the Wi-Fi only, no address on the AP.
 uci set network.br_{{ v.name }}=device
 uci set network.br_{{ v.name }}.name=br-{{ v.name }}
 uci set network.br_{{ v.name }}.type=bridge
+uci set network.br_{{ v.name }}.ipv6=0   # no link-local address: Wi-Fi clients can't reach the AP itself
 uci add_list network.br_{{ v.name }}.ports="$(dev {{ v.id }})"
 uci set network.{{ v.name }}=interface
 uci set network.{{ v.name }}.device=br-{{ v.name }}
@@ -69,6 +74,8 @@ uci set network.{{ v.name }}.proto=none
 uci set system.@system[0].hostname=ap
 uci set dropbear.@dropbear[0].PasswordAuth=off
 uci set dropbear.@dropbear[0].RootPasswordAuth=off
+uci set dropbear.@dropbear[0].Interface=mgmt   # SSH on Mgmt only
 uci commit
-for s in dnsmasq odhcpd firewall; do /etc/init.d/$s disable 2>/dev/null || true; done
+# No LuCI either: a fresh install has no root password, and the AP is managed over SSH.
+for s in dnsmasq odhcpd firewall uhttpd; do /etc/init.d/$s disable 2>/dev/null || true; done
 echo "AP staged: reboot. It comes back on Mgmt ({{ mgmt.net }}.x via DHCP)."

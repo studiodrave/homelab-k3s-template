@@ -14,9 +14,6 @@ config defaults
 config zone
 	option name 'wan'
 	list network 'wan'
-{% if wan_proto | default('pppoe') != 'dhcp' %}
-	list network 'modem'
-{% endif %}
 	# DROP, not REJECT: under a flood, REJECT answers every junk packet (upload and CPU).
 	option input 'DROP'
 	option output 'ACCEPT'
@@ -25,6 +22,18 @@ config zone
 	option mtu_fix '1'
 	option log '1'
 	option log_limit '5/minute'
+{% if wan_proto | default('pppoe') != 'dhcp' %}
+
+# The ISP modem's admin page (network 'modem'): only router_admin VLANs reach it, ISP modems
+# often keep default credentials.
+config zone
+	option name 'modem'
+	list network 'modem'
+	option input 'REJECT'
+	option output 'ACCEPT'
+	option forward 'REJECT'
+	option masq '1'
+{% endif %}
 {% for v in vlans %}
 
 # --- {{ v.name }} (VLAN {{ v.id }}) ---
@@ -38,6 +47,12 @@ config zone
 config forwarding
 	option src '{{ v.name }}'
 	option dest 'wan'
+{% if v.router_admin | default(false) and wan_proto | default('pppoe') != 'dhcp' %}
+
+config forwarding
+	option src '{{ v.name }}'
+	option dest 'modem'
+{% endif %}
 {% for d in v.forward_to | default([]) %}
 
 config forwarding

@@ -18,6 +18,12 @@
         fail_msg: "router_switch: swconfig needs router_swconfig.device and .cpu_port, and a wan_vid no VLAN uses (see vars.yml.example)"
       when: router_switch | default('dsa') == 'swconfig'
 
+    - name: Check the access point can carry the trunk
+      ansible.builtin.assert:
+        that: trunk_untagged | default('') in ['', 'mgmt']
+        fail_msg: "wifi_ap: ap.sh handles an untagged Mgmt (trunk_untagged: mgmt) or an all-tagged trunk, not trunk_untagged: {{ trunk_untagged }}"
+      when: wifi_ap | default(false) | bool
+
     - name: Render UCI files
       ansible.builtin.template:
         src: "openwrt/{{ item }}.j2"
