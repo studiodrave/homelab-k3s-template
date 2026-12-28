@@ -337,7 +337,7 @@
     # Before netbird-lb-fix (handlers run in this order), so the new mark rule meets a NetBird
     # already on the new marks. One node at a time, each back on management before the next:
     # the routing peers fail over to each other.
-    - name: Restart netbird
+    - name: Restart netbird  # noqa: command-instead-of-module (restart + wait for management in one node-side script)
       ansible.builtin.shell: |
         systemctl daemon-reload
         systemctl restart netbird
