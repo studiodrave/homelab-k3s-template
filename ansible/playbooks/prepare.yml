@@ -172,10 +172,25 @@
             content: |
               [Service]
               Environment=NB_SKIP_NFTABLES_CHECK=true
+              # NetBird's default marks (0x1bdXX) carry bit 0x10000, kube-router's hardcoded "policy
+              # accepted" mark, so every NetworkPolicy was skipped on routing peers. This range clears
+              # kube-proxy's 0x4000/0x8000 and kube-router's 0x10000/0x20000 (netbird/client/net/fwmark.go).
+              Environment=NB_FWMARK_BASE=0x1bd00000
+          notify: Restart netbird
 
         - name: Install NetBird
           ansible.builtin.apt:
             name: netbird
+
+        - name: Check NetBird reads NB_FWMARK_BASE (verified in 0.85.2; apt won't upgrade an installed one)
+          ansible.builtin.command: netbird version
+          register: netbird_version
+          changed_when: false
+          check_mode: false   # read-only, and --check needs the version too
+          # A --check on a fresh node only simulated the install: no binary yet, nothing to compare.
+          failed_when: >-
+            (netbird_version.rc != 0 and not ansible_check_mode)
+            or (netbird_version.rc == 0 and netbird_version.stdout is version('0.85.2', '<'))
 
         - name: Install NetBird service
           ansible.builtin.command: netbird service install
@@ -193,6 +208,7 @@
           ansible.builtin.command: netbird status
           register: netbird_status
           changed_when: false
+          check_mode: false   # read-only; --check would skip it and think NetBird is down
           failed_when: false
 
         - name: Join the NetBird network
@@ -204,7 +220,7 @@
           no_log: true
 
         # netbirdio/netbird#6022: NetBird drops routed traffic that kube-proxy DNATs (a MetalLB IP
-        # -> pod) because its mark isn't 0x1bd20. Re-stamp it just before NetBird's mangle FORWARD
+        # -> pod) because its mark isn't NetBird's "redirected" mark. Re-stamp it just before NetBird's mangle FORWARD
         # check, only for the LoadBalancer IPs. Own table: NetBird never touches it. Remove once
         # netbirdio/netbird#6802 (ct mark) ships.
         - name: Install the NetBird LoadBalancer mark fix
@@ -217,7 +233,8 @@
               table inet netbird-lb-fix {
                 chain forward {
                   type filter hook forward priority mangle - 1; policy accept;
-                  iifname "wt0" ct status dnat ct original ip daddr { {{ adguard_ip }}, {{ metallb_range }} } meta mark set 0x1bd20
+                  # 0x1bd00020: NB_FWMARK_BASE + 0x20 (redirected)
+                  iifname "wt0" ct status dnat ct original ip daddr { {{ adguard_ip }}, {{ metallb_range }} } meta mark set 0x1bd00020
                 }
               }
           notify: Restart netbird-lb-fix
@@ -320,11 +337,12 @@
         name: ssh
         state: restarted
 
+    # Flags only: the restarts run in the next play, one node at a time.
+    - name: Restart netbird
+      ansible.builtin.set_fact: { netbird_restart: true }
+
     - name: Restart netbird-lb-fix
-      ansible.builtin.systemd_service:
-        name: netbird-lb-fix
-        state: restarted
-        daemon_reload: true
+      ansible.builtin.set_fact: { lb_fix_restart: true }
 
     - name: Restart keepalived
       ansible.builtin.systemd_service:
@@ -334,3 +352,50 @@
     - name: Reload udev
       ansible.builtin.shell: udevadm control --reload && udevadm trigger
       changed_when: true
+
+# One node at a time, each back on management before the next, and the whole run stops at the
+# first that isn't: the routing peers fail over to each other, so restarting the next while one is
+# down can cut every remote-access path.
+- name: Restart NetBird where its config changed
+  hosts: k3s_cluster
+  become: true
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Nothing to restart without NetBird
+      ansible.builtin.meta: end_host
+      when: netbird_setup_key | default('') | length == 0
+
+    - name: Restart netbird  # noqa: command-instead-of-module (restart + wait for management in one node-side script)
+      ansible.builtin.shell: |
+        systemctl daemon-reload
+        systemctl restart netbird
+        for _ in $(seq 60); do
+          [[ $(netbird status) == *"Management: Connected"* ]] && exit 0
+          sleep 2
+        done
+        exit 1
+      args: { executable: /bin/bash }
+      # Run on the node, polled over fresh connections: when Ansible itself comes in over NetBird
+      # through this peer, the restart cuts its SSH session (the route fails over to another peer).
+      async: 180
+      poll: 5
+      changed_when: true
+      when: netbird_restart | default(false)
+
+    # After NetBird, so the rule meets a NetBird already on the new marks. Also checked on every
+    # run: a rerun after a failed restart has no changed file to notify it.
+    - name: Read the live LoadBalancer mark rule
+      ansible.builtin.command: nft list table inet netbird-lb-fix
+      register: lb_fix_live
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Restart netbird-lb-fix
+      ansible.builtin.systemd_service:
+        name: netbird-lb-fix
+        state: restarted
+        daemon_reload: true
+      when: (netbird_restart | default(false)) or (lb_fix_restart | default(false)) or '0x1bd00020' not in lb_fix_live.stdout

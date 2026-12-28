@@ -1,0 +1,25 @@
+# Rendered from port_forwards (vars.yml); fw4 includes it in table inet fw4 (firewall: config
+# include 'port_forward_limits'). Copy to /etc/port-forward-limits.nft on the router.
+#
+# A source opening new connections to a forwarded port faster than a player would (server-list
+# pings count) is dropped before the DNAT. Flows once established are offloaded
+# (flow_offloading_hw) and skip nftables: this stops connection floods and scanners, not a flood
+# that fills the line (docs/02-network.md).
+
+set port_forward_sources {
+	type ipv4_addr
+	flags dynamic
+	timeout 1m
+	size 8192
+}
+
+chain port_forward_limits {
+	type filter hook prerouting priority dstnat - 10; policy accept;
+	iifname { "{{ router_wan_port | default('wan', true) }}", "pppoe-wan" } ct state new meta l4proto . th dport { {% for f in port_forwards %}{% for proto in (f.proto | default('tcp')).split() %}{{ proto }} . {{ f.port }}{{ ", " if not loop.last }}{% endfor %}{{ ", " if not loop.last }}{% endfor %} } add @port_forward_sources { ip saddr limit rate over {{ port_forward_rate | default('20/minute') }} burst {{ port_forward_burst | default(10) }} packets } counter drop
+{% for f in port_forwards if f.limit is defined %}
+	# {{ f.name }}: at most {{ f.limit }} packets in total, all sources (an amplification target)
+{% for proto in (f.proto | default('tcp')).split() %}
+	iifname { "{{ router_wan_port | default('wan', true) }}", "pppoe-wan" } {{ proto }} dport {{ f.port }} limit rate over {{ f.limit }} counter drop
+{% endfor %}
+{% endfor %}
+}

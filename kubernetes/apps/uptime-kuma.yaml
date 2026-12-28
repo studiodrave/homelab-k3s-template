@@ -2,7 +2,9 @@
 # Monitors get registered automatically once traefik-mesh-companion has its Kubernetes mode.
 apiVersion: v1
 kind: Namespace
-metadata: { name: uptime-kuma }
+metadata:
+  name: uptime-kuma
+  labels: { pod-security.kubernetes.io/enforce: restricted }   # internet-facing (status page)
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -22,9 +24,20 @@ spec:
   template:
     metadata: { labels: { app: uptime-kuma } }
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000   # takes over a volume first written as root
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: uptime-kuma
           image: louislam/uptime-kuma:2.5.13
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
           env: [{ name: TZ, value: "${TIMEZONE}" }]
           ports: [{ name: http, containerPort: 3001 }]
           volumeMounts: [{ name: data, mountPath: /app/data }]
@@ -90,18 +103,20 @@ spec:
       http:
         paths:
           - { path: /, pathType: Exact, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }   # the page for this domain
-          - { path: /status, pathType: Prefix, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
-          - { path: /api/status-page, pathType: Prefix, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
+          # Page "status" only: a broader prefix would publish every page, "lab" included.
+          - { path: /status/status, pathType: Prefix, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
+          - { path: /api/status-page/status, pathType: Prefix, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
+          - { path: /api/status-page/heartbeat/status, pathType: Prefix, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
           - { path: /api/entry-page, pathType: Exact, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
-          - { path: /api/badge, pathType: Prefix, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
           - { path: /assets, pathType: Prefix, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
           - { path: /upload, pathType: Prefix, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }   # logo
           - { path: /favicon.ico, pathType: Exact, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
           - { path: /icon.svg, pathType: Exact, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
           - { path: /apple-touch-icon.png, pathType: Exact, backend: { service: { name: uptime-kuma, port: { number: 80 } } } }
 ---
-# Tunnel traffic reaches Traefik from the cloudflared pods; anything else came from the LAN or
-# NetBird and gets all of Kuma, with / sent to the full page.
+# Tunnel traffic reaches Traefik from the cloudflared pods and carries Cloudflare's
+# Cf-Connecting-Ip; anything else came from the LAN or NetBird and gets all of Kuma, with / sent to
+# the full page. The header check keeps the dashboard private even if the tunnel's origin changes.
 apiVersion: traefik.io/v1alpha1
 kind: IngressRoute
 metadata:
@@ -112,7 +127,7 @@ metadata:
 spec:
   entryPoints: [websecure]
   routes:
-    - match: Host(`status.${DOMAIN}`) && !ClientIP(`${POD_CIDR}`)
+    - match: Host(`status.${DOMAIN}`) && !ClientIP(`${POD_CIDR}`) && !HeaderRegexp(`Cf-Connecting-Ip`, `.+`)
       priority: 1000   # above the public Ingress's path rules
       middlewares: [{ name: status-lan-home }]
       services: [{ name: uptime-kuma, port: 80 }]
@@ -125,3 +140,23 @@ spec:
   redirectRegex:
     regex: ^https://([^/]+)/$
     replacement: https://$${1}/status/lab
+---
+# Default deny for this namespace: only the flows below. See docs/07-tooling.md (NetworkPolicies).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: default, namespace: uptime-kuma }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } } }]
+      ports: [{ port: 3001, protocol: TCP }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik-mesh-companion } } }]
+      ports: [{ port: 3001, protocol: TCP }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: traefik } } }]
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16] } }]
+      ports: [{ port: 443, protocol: TCP }]

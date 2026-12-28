@@ -114,9 +114,11 @@ anything else gets no DNS and a 404.
 
 To set it up:
 
-1. Give `cloudflare_api_token` the **Account > Cloudflare One / Zero Trust > Cloudflare Tunnel >
-   Edit** permission (an account policy, next to its zone DNS permissions), and set
-   `cloudflare_account_id` and `public_hosts` in vars.yml.
+1. Create `cloudflare_tofu_token` in secrets.sops.yml with **Account > Cloudflare One / Zero Trust >
+   Cloudflare Tunnel > Edit** plus **Zone > DNS > Edit**. Keep it separate from
+   `cloudflare_api_token`: that one sits in the cluster (cert-manager), and with the tunnel
+   permission a compromised pod could re-point the tunnel. Set `cloudflare_account_id` and
+   `public_hosts` in vars.yml.
 2. `make cloudflare`: OpenTofu creates the tunnel, its rules and the DNS records (state in the
    backup bucket), then puts the tunnel token in the `cloudflared` Secret.
 3. Uncomment `cloudflared.yaml` in `kubernetes/apps/kustomization.yaml`.

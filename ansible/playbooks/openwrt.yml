@@ -17,6 +17,13 @@
         mode: "0600"
       loop: [network, dhcp, firewall, dropbear, "{{ wifi_file }}"]
 
+    - name: Render the port forward limits (included by the firewall)
+      ansible.builtin.template:
+        src: openwrt/port-forward-limits.nft.j2
+        dest: "{{ out_dir }}/port-forward-limits.nft"
+        mode: "0600"
+      when: port_forwards | default([]) | length > 0
+
     - name: Remove the other Wi-Fi mode's file, so a stale one is never copied to the router
       ansible.builtin.file:
         path: "{{ out_dir }}/{{ 'wireless' if wifi_file == 'wireless.sh' else 'wireless.sh' }}"
