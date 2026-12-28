@@ -21,13 +21,15 @@ expect "$out" "network.trusted.device='br-lan.10'" router-dsa
 echo "ok: router, DSA"
 
 # PPPoE: the modem's admin page in its own zone, reached from router_admin VLANs only (not guest).
-render fw '{"wan_proto": "pppoe"}'   # the inventory's VLANs: trusted is router_admin, guest is not
+render fw '{"wan_proto": "pppoe", "lan_rules": [{"name": "proxy", "src": "servers", "dest": "gaming", "dest_ip": "10.10.40.10", "port": 47990}]}'   # the inventory's VLANs: trusted is router_admin, guest is not
 out=$(docker run --rm -i "$IMAGE" sh -c 'cat > /etc/config/firewall && uci show firewall' < "$OUT/fw/firewall")
 expect "$out" "name='modem'" router-firewall
 fw=$(awk -F"'" '/@forwarding\[[0-9]+\]\.src=/ {s = $2} /@forwarding\[[0-9]+\]\.dest=/ {print " " s " " $2}' <<< "$out")
 expect "$fw" " trusted modem" router-firewall
 ! grep -q " guest modem" <<< "$fw" || { echo "FAIL (router-firewall): guest reaches the modem"; exit 1; }
-echo "ok: router, firewall (modem zone)"
+expect "$out" "name='Allow-proxy-tcp'" router-firewall   # lan_rules: proto defaults to tcp
+expect "$out" "dest_ip='10.10.40.10'" router-firewall
+echo "ok: router, firewall (modem zone, lan_rules)"
 
 render sw '{"router_switch": "swconfig", "router_swconfig": {"name": "switch0", "device": "eth0", "cpu_port": 0, "wan_port": 1}, "router_wan_port": "eth0.2", "router_trunk_ports": [2], "router_access_ports": {"trusted": [3, 4], "gaming": [5]}, "trunk_untagged": "mgmt"}'
 out=$(parse "$OUT/sw/network")

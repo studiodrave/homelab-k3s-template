@@ -34,6 +34,7 @@
             + port_forwards | default([]) | selectattr('proto', 'defined') | selectattr('proto', 'search', 'tcp') | map(attribute='port') | list }}"
           game_udp_ports: "{{ port_forwards | default([]) | selectattr('proto', 'defined') | selectattr('proto', 'search', 'udp')
             | map(attribute='port') | list }}"
+          peer_access: "{{ netbird_peer_access | default([]) }}"
           domain: "{{ domain }}"
           dns_ip: "{{ adguard_ip }}"
       environment:
