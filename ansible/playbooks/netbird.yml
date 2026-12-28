@@ -30,6 +30,10 @@
           mgmt_net: "{{ (vlans | selectattr('name', 'equalto', 'mgmt') | first).net }}.0/24"
           mgmt_peers: "{{ netbird_mgmt_peers }}"
           tcp_ports: "{{ netbird_admin_ports + [53] + netbird_pod_ports }}"
+          game_tcp_ports: "{{ port_forwards | default([]) | selectattr('proto', 'undefined') | map(attribute='port') | list
+            + port_forwards | default([]) | selectattr('proto', 'defined') | selectattr('proto', 'search', 'tcp') | map(attribute='port') | list }}"
+          game_udp_ports: "{{ port_forwards | default([]) | selectattr('proto', 'defined') | selectattr('proto', 'search', 'udp')
+            | map(attribute='port') | list }}"
           domain: "{{ domain }}"
           dns_ip: "{{ adguard_ip }}"
       environment:

@@ -38,6 +38,16 @@ variable "routing_peers" { type = list(string) } # metric 100, 200, ... in this 
 variable "mgmt_net" { type = string }
 variable "mgmt_peers" { type = list(string) } # netbird_mgmt_peers: same order as keepalived
 variable "tcp_ports" { type = list(number) }
+# port_forwards (vars.yml): the game servers. Managers reach them over NetBird too, so a laptop
+# whose NetBird route wins over the LAN still plays at home.
+variable "game_tcp_ports" {
+  type    = list(number)
+  default = []
+}
+variable "game_udp_ports" {
+  type    = list(number)
+  default = []
+}
 variable "domain" { type = string }
 variable "dns_ip" { type = string }
 
@@ -187,6 +197,40 @@ resource "netbird_policy" "managers_tcp" {
     enabled       = true
     protocol      = "tcp"
     ports         = [for p in var.tcp_ports : tostring(p)]
+    sources       = [data.netbird_group.managers.id]
+    destinations  = [netbird_group.lab.id]
+  }
+}
+
+resource "netbird_policy" "managers_games_tcp" {
+  count       = length(var.game_tcp_ports) > 0 ? 1 : 0
+  name        = "${var.managers_group} -> lab (games, TCP)"
+  description = "Game servers (port_forwards)"
+  enabled     = true
+  rule {
+    name          = "${var.managers_group} -> lab (games, TCP)"
+    action        = "accept"
+    bidirectional = false
+    enabled       = true
+    protocol      = "tcp"
+    ports         = [for p in var.game_tcp_ports : tostring(p)]
+    sources       = [data.netbird_group.managers.id]
+    destinations  = [netbird_group.lab.id]
+  }
+}
+
+resource "netbird_policy" "managers_games_udp" {
+  count       = length(var.game_udp_ports) > 0 ? 1 : 0
+  name        = "${var.managers_group} -> lab (games, UDP)"
+  description = "Game servers (port_forwards)"
+  enabled     = true
+  rule {
+    name          = "${var.managers_group} -> lab (games, UDP)"
+    action        = "accept"
+    bidirectional = false
+    enabled       = true
+    protocol      = "udp"
+    ports         = [for p in var.game_udp_ports : tostring(p)]
     sources       = [data.netbird_group.managers.id]
     destinations  = [netbird_group.lab.id]
   }
