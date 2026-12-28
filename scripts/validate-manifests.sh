@@ -27,7 +27,13 @@ validate() {
   local input; input=$(cat)
   for attempt in 1 2 3; do
     out=$(kubeconform_run <<<"$input" 2>&1) && { echo "$out" | tail -1; return 0; }
-    grep -q 'failed downloading schema' <<<"$out" || { echo "$out"; return 1; }
+    # Retry only a pass whose failures are all schema downloads (both kubeconform wordings);
+    # an invalid manifest fails right away.
+    if grep -qE 'Invalid: [1-9]' <<<"$out" \
+      || ! grep -qE 'failed downloading schema|error while downloading schema' <<<"$out"; then
+      echo "$out"; return 1
+    fi
+    [ "$attempt" -lt 3 ] || break
     echo "schema download throttled (attempt $attempt), retrying in $((attempt * 20))s" >&2
     sleep $((attempt * 20))
   done
