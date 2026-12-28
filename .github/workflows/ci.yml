@@ -9,12 +9,12 @@ jobs:
   # Release notes and version bumps come from commit messages (feat:, fix:, ...).
   conventional-commits:
     if: github.event_name == 'pull_request'
-    uses: StudioDrave/.github/.github/workflows/conventional-commits.yml@main
+    uses: StudioDrave/.github/.github/workflows/conventional-commits.yml@cd9ea3af6569a550c6d2927d4dfc039aa5218ce6 # main
 
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { fetch-depth: 0 }
       - name: Secret scan (full history)
         run: |
@@ -24,7 +24,7 @@ jobs:
   kubernetes:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Install kubeconform + helm
         run: |
           curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz | tar xz -C "$RUNNER_TEMP" kubeconform
@@ -38,9 +38,9 @@ jobs:
     defaults:
       run: { working-directory: ansible }
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Collections cached per requirements.yml: Galaxy is only needed when a version changes.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         id: collections
         with:
           path: ~/.ansible/collections
@@ -94,8 +94,8 @@ jobs:
     defaults:
       run: { working-directory: "${{ matrix.dir }}" }
     steps:
-      - uses: actions/checkout@v7
-      - uses: opentofu/setup-opentofu@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2
         with: { tofu_version: 1.13.13 }
       - name: Format and validate (no backend, no API)
         run: tofu fmt -check -diff && tofu init -backend=false -input=false && tofu validate
