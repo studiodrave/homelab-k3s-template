@@ -75,11 +75,19 @@ jobs:
           [ "$lh" -ge 150 ] || { echo "longhorn volume is ${lh}G"; exit 1; }
           [ -z "$($SSH 'swapon --show')" ] || { echo "swap is on"; exit 1; }
 
+      # Collections cached per requirements.yml: Galaxy is only needed when a version changes.
+      - uses: actions/cache@v6
+        id: collections
+        with:
+          path: ~/.ansible/collections
+          key: ansible-collections-${{ hashFiles('ansible/requirements.yml') }}
       - name: Install Ansible
         working-directory: ansible
-        run: |
-          pip install --quiet ansible-core
-          ansible-galaxy collection install -r requirements.yml
+        run: pip install --quiet ansible-core
+      - name: Install collections
+        if: steps.collections.outputs.cache-hit != 'true'
+        working-directory: ansible
+        run: ansible-galaxy collection install -r requirements.yml
 
       - name: Example inventory, pointed at the VM
         working-directory: ansible
