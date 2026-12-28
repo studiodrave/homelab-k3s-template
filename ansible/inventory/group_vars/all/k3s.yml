@@ -1,7 +1,9 @@
 # Derived settings for the k3s-io/k3s-ansible collection.
 # Edit vars.yml / secrets.sops.yml instead of this file.
 token: "{{ k3s_token }}"
-api_endpoint: "{{ hostvars[groups['server'][0]].lan_ip | default(hostvars[groups['server'][0]].ansible_host) }}"
+# api_vip (vars.yml, optional): a keepalived address on the servers, so the API survives losing
+# the first one. Without it, the first server's address.
+api_endpoint: "{{ api_vip | default('', true) or hostvars[groups['server'][0]].lan_ip | default(hostvars[groups['server'][0]].ansible_host) }}"
 cluster_context: homelab
 kubeconfig: ~/.kube/homelab.yaml
 k3s_server_config_mode: "0600"   # config holds the S3 secret key
@@ -24,7 +26,13 @@ k3s_settings:
   etcd-s3-region: "{{ s3_region }}"
   etcd-s3-bucket: "{{ s3_bucket }}"
   etcd-s3-folder: etcd
-  etcd-s3-retention: 5            # ~5 small full snapshots off-site (a few MB each, compressed)
+  etcd-s3-retention: 15           # all servers share it: 15 = about 2.5 days at 3 servers x 2/day
   etcd-snapshot-compress: true
   etcd-s3-access-key: "{{ s3_access_key }}"
   etcd-s3-secret-key: "{{ s3_secret_key }}"
+  kube-apiserver-arg:
+    - audit-policy-file=/etc/rancher/k3s/audit-policy.yaml   # prepare.yml
+    - audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log
+    - audit-log-maxage=7
+    - audit-log-maxbackup=3
+    - audit-log-maxsize=100
