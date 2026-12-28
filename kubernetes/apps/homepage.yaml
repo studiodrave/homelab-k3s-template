@@ -1,4 +1,4 @@
-# Homepage: landing page at https://home.${DOMAIN}. Any Ingress annotated with
+# Homepage: landing page at https://hub.${DOMAIN}. Any Ingress annotated with
 # gethomepage.dev/enabled: "true" (+ name/group/icon) shows up on its own.
 apiVersion: v1
 kind: Namespace
@@ -89,7 +89,7 @@ spec:
             allowPrivilegeEscalation: false
             capabilities: { drop: [ALL] }
           env:
-            - { name: HOMEPAGE_ALLOWED_HOSTS, value: "home.${DOMAIN}" }
+            - { name: HOMEPAGE_ALLOWED_HOSTS, value: "hub.${DOMAIN}" }
           ports: [{ name: http, containerPort: 3000 }]
           volumeMounts:
             - { name: config-dir, mountPath: /app/config }   # writable: non-root homepage seeds default files here
@@ -124,9 +124,9 @@ metadata:
     cert-manager.io/cluster-issuer: letsencrypt
     mesh.kuma.name: Homepage
 spec:
-  tls: [{ hosts: ["home.${DOMAIN}"], secretName: homepage-tls }]
+  tls: [{ hosts: ["hub.${DOMAIN}"], secretName: homepage-tls }]
   rules:
-    - host: home.${DOMAIN}
+    - host: hub.${DOMAIN}
       http:
         paths:
           - path: /
