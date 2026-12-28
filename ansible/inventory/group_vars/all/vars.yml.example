@@ -77,6 +77,10 @@ netbird_admin_ports: [22, 80, 443, 6443]         # what Managers may reach (DNS 
 k3s_pod_cidr: 10.42.0.0/16                       # K3s default cluster-cidr
 netbird_pod_ports: [8000, 8443]                  # Traefik's ports inside its pod: a LoadBalancer IP is
                                                  # redirected to them, and NetBird filters after that
+# Single NetBird peers outside the cluster that Managers may reach, on these ports only (own group
+# each), e.g. a game-streaming PC: Apollo/Sunshine (Moonlight) and Remote Desktop.
+netbird_peer_access: []                          # e.g. [{ name: gaming-pc, peers: ["Gaming PC"], tcp: [3389, 47984, 47989, 48010], udp: [47998, 47999, 48000, 48002, 48010] }]
+                                                 # peers: names as in the NetBird dashboard, not DNS labels
 
 # Non-cluster reservations (k3s nodes come from hosts.yml automatically).
 dhcp_reservations:
@@ -100,6 +104,8 @@ direct_hosts: []                                 # names under domain, e.g. [mc]
 port_forwards: []                                # e.g. [{ name: minecraft, ip: 10.10.20.210, port: 25565, proto: tcp }]
                                                  # limit: "50/second" caps a port's total packets (Steam query ports)
 port_forward_rate: 20/minute                     # new connections per source address, per minute, on those ports
+# Extra inter-VLAN allows, one host and port each, e.g. Traefik (servers) -> a web UI on a gaming PC.
+lan_rules: []                                    # e.g. [{ name: traefik-apollo, src: servers, dest: gaming, dest_ip: 10.10.40.10, port: 47990, proto: tcp }]
 # Optional lan_ip: a second Service for the LAN and NetBird with externalTrafficPolicy: Cluster. A
 # Local Service (real internet IPs) drops NetBird traffic unless the pod runs on the routing peer.
 

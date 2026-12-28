@@ -187,3 +187,20 @@ config rule
 	option proto 'tcp'
 	option dest_port '22 80 443'
 	option target 'ACCEPT'
+{% if lan_rules | default([]) | length > 0 %}
+
+# --- Extra inter-VLAN allows (lan_rules in vars.yml): one host and port, not a whole VLAN ---
+{% for r in lan_rules %}
+{% for proto in (r.proto | default('tcp')).split() %}
+
+config rule
+	option name 'Allow-{{ r.name }}-{{ proto }}'
+	option src '{{ r.src }}'
+	option dest '{{ r.dest }}'
+	option dest_ip '{{ r.dest_ip }}'
+	option dest_port '{{ r.port }}'
+	option proto '{{ proto }}'
+	option target 'ACCEPT'
+{% endfor %}
+{% endfor %}
+{% endif %}

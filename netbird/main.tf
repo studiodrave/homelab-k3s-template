@@ -48,6 +48,17 @@ variable "game_udp_ports" {
   type    = list(number)
   default = []
 }
+# netbird_peer_access (vars.yml): single NetBird peers outside the cluster (e.g. a game-streaming
+# PC) that Managers may reach on these ports only. Each entry gets its own group.
+variable "peer_access" {
+  type = list(object({
+    name  = string
+    peers = list(string)
+    tcp   = optional(list(number), [])
+    udp   = optional(list(number), [])
+  }))
+  default = []
+}
 variable "domain" { type = string }
 variable "dns_ip" { type = string }
 
@@ -269,4 +280,43 @@ resource "netbird_nameserver_group" "domain" {
 # The nodes reach each other by LAN IP and keep the router's DNS.
 resource "netbird_dns_settings" "this" {
   disabled_management_groups = [data.netbird_group.servers.id]
+}
+
+# --- Managers -> single peers (netbird_peer_access) ---
+data "netbird_peers" "access" {
+  for_each = toset(flatten([for a in var.peer_access : a.peers]))
+  name     = each.key
+}
+
+resource "netbird_group" "access" {
+  for_each = { for a in var.peer_access : a.name => a }
+  name     = each.key
+  peers    = [for p in each.value.peers : data.netbird_peers.access[p].ids[0]] # one peer per name
+}
+
+locals {
+  access_rules = merge([for a in var.peer_access : {
+    for proto, ports in { tcp = a.tcp, udp = a.udp } : "${a.name}-${proto}" => {
+      group                   = a.name
+      proto                   = proto
+      ports                   = ports
+    } if length(ports) > 0
+  }]...)
+}
+
+resource "netbird_policy" "managers_access" {
+  for_each    = local.access_rules
+  name        = "${var.managers_group} -> ${each.value.group} (${upper(each.value.proto)})"
+  description = "netbird_peer_access in vars.yml"
+  enabled     = true
+  rule {
+    name          = "${var.managers_group} -> ${each.value.group} (${upper(each.value.proto)})"
+    action        = "accept"
+    bidirectional = false
+    enabled       = true
+    protocol      = each.value.proto
+    ports         = [for p in each.value.ports : tostring(p)]
+    sources       = [data.netbird_group.managers.id]
+    destinations  = [netbird_group.access[each.value.group].id]
+  }
 }
