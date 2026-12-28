@@ -40,3 +40,15 @@ spec:
     defaultBackupStore:
       backupTarget: ${LONGHORN_BACKUP_TARGET}
       backupTargetCredentialSecret: longhorn-backup   # seeded by ansible bootstrap
+---
+# The chart's longhorn-manager NetworkPolicy only lets Longhorn's own pods in, so vmagent couldn't
+# scrape :9500 and the Longhorn alerts (degraded/faulted volume, disk full) never fired. Additive.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: longhorn-manager-metrics, namespace: longhorn-system }
+spec:
+  podSelector: { matchLabels: { app: longhorn-manager } }
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } } }]
+      ports: [{ port: 9500, protocol: TCP }]

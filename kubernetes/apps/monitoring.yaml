@@ -76,6 +76,9 @@ spec:
     kubeProxy: { enabled: false }
 
     grafana:
+      # A Role, not the chart's ClusterRole: its dashboard/datasource sidecars only watch this
+      # namespace, and the ClusterRole let Grafana read every Secret in the cluster.
+      rbac: { namespaced: true }
       admin:
         existingSecret: grafana-admin
         userKey: admin-user
@@ -141,6 +144,20 @@ spec:
                   for: 30m
                   labels: { severity: warning }
                   annotations: { summary: "A Longhorn disk is over 80% full" }
+                # Longhorn's recurring jobs are CronJobs (longhorn-backups.yaml): a backup that stops
+                # arriving (failed, suspended, job deleted) goes quiet otherwise.
+                - alert: OffsiteBackupStale
+                  expr: >-
+                    time() - kube_cronjob_status_last_successful_time{namespace="longhorn-system", cronjob="offsite-daily"} > 36 * 3600
+                    or absent(kube_cronjob_status_last_successful_time{namespace="longhorn-system", cronjob="offsite-daily"})
+                  for: 1h
+                  labels: { severity: critical }
+                  annotations: { summary: "No successful off-site backup (offsite-daily) in 36 hours" }
+                - alert: BackupJobSuspended
+                  expr: kube_cronjob_spec_suspend{namespace="longhorn-system"} == 1
+                  for: 1h
+                  labels: { severity: warning }
+                  annotations: { summary: "A Longhorn backup/snapshot job is suspended" }
                 - alert: CertificateExpiringSoon
                   expr: certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 86400
                   for: 1h
