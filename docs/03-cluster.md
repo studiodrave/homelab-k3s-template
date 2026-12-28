@@ -168,5 +168,5 @@ that uses no cluster RAM.
 | Upgrade K3s | Bump `k3s_version` (Renovate opens the PR), then `ansible-playbook playbooks/site.yml -e k3s_server_serial=1` |
 | Upgrade charts | Renovate PRs on the HelmReleases; merging is the upgrade |
 | Add an app | Add a YAML file to `kubernetes/apps/` and list it in `kustomization.yaml` |
-| Rebuild a node | `kubectl drain <node> --ignore-daemonsets --delete-emptydir-data`, `kubectl delete node <node>` (K3s also drops its etcd member), `make reinstall NODE=<node>`, power on, then `make site`. Longhorn re-replicates its volumes on its own |
+| Rebuild a node | `kubectl drain <node> --ignore-daemonsets --delete-emptydir-data`, `kubectl delete node <node>` (K3s also drops its etcd member), `make reinstall NODE=<node>`, power on, then `make site`. Longhorn re-replicates its volumes on its own. **Never rebuild the first server under `server:` in `hosts.yml` as is**: k3s-ansible gives it `cluster-init`, so a wiped one starts a new, empty cluster. Move another server to the top of `server:` first |
 | Change a setting | Edit `vars.yml`, then re-run `ansible-playbook playbooks/bootstrap.yml` (it refreshes `cluster-settings`) |

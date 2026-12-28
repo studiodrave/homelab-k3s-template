@@ -266,10 +266,57 @@
     # Floating IP for the router's return route to NetBird (remote Mgmt admin). Priority follows
     # the order of netbird_mgmt_peers, like the NetBird route metrics; a node whose NetBird is
     # disconnected gives the IP up.
-    - name: Install keepalived (NetBird Mgmt routing peers)
+    # nfs-common pulls in rpcbind, listening on 0.0.0.0:111. Longhorn's RWX volumes use NFSv4,
+    # which doesn't need it.
+    - name: Mask rpcbind
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        masked: true
+        state: stopped
+      loop: [rpcbind.socket, rpcbind.service]
+
+    - name: Remove the pre-template NetBird drop-in (10-iptables.conf replaces it)
+      ansible.builtin.file:
+        path: /etc/systemd/system/netbird.service.d/iptables.conf
+        state: absent
+
+    # Who did what through the Kubernetes API (k3s_settings: audit-log-*). Metadata only: no
+    # request bodies, so Secrets never land in the log.
+    - name: Create /etc/rancher/k3s (prepare runs before k3s is installed)
+      ansible.builtin.file:
+        path: /etc/rancher/k3s
+        state: directory
+        mode: "0755"
+      when: inventory_hostname in groups['server'] | default([])
+
+    - name: Kubernetes API audit policy (servers)
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/audit-policy.yaml
+        mode: "0600"
+        content: |
+          apiVersion: audit.k8s.io/v1
+          kind: Policy
+          omitStages: [RequestReceived]
+          rules:
+            - level: None
+              nonResourceURLs: ["/healthz*", "/livez*", "/readyz*", "/version", "/openapi*"]
+            - level: None
+              verbs: [get, list, watch]
+              resources: [{ group: coordination.k8s.io, resources: [leases] }, { group: "", resources: [events] }]
+            - level: Metadata
+      when: inventory_hostname in groups['server'] | default([])
+
+    # keepalived: the NetBird Mgmt return-path VIP (netbird_mgmt_peers) and, with api_vip set, a
+    # floating Kubernetes API address on the servers, so kubectl and joins survive losing one.
+    - name: Decide where keepalived runs
+      ansible.builtin.set_fact:
+        keepalived_mgmt: "{{ inventory_hostname in netbird_mgmt_peers | default([]) }}"
+        keepalived_api: "{{ api_vip | default('') | length > 0 and inventory_hostname in groups['server'] | default([]) }}"
+
+    - name: Install keepalived
       ansible.builtin.apt:
         name: keepalived
-      when: inventory_hostname in netbird_mgmt_peers | default([])
+      when: keepalived_mgmt or keepalived_api
 
     - name: Install the keepalived health check (is NetBird connected?)
       ansible.builtin.copy:
@@ -278,7 +325,16 @@
         content: |
           #!/bin/sh
           /usr/bin/netbird status | grep -q 'Management: Connected'
-      when: inventory_hostname in netbird_mgmt_peers | default([])
+      when: keepalived_mgmt
+
+    - name: Install the keepalived health check (does this server's API answer?)
+      ansible.builtin.copy:
+        dest: /usr/local/sbin/k3s-api-up
+        mode: "0755"
+        content: |
+          #!/bin/bash
+          exec 3<>/dev/tcp/127.0.0.1/6443
+      when: keepalived_api
 
     - name: Configure keepalived
       ansible.builtin.copy:
@@ -289,6 +345,7 @@
             enable_script_security
             script_user root
           }
+          {% if keepalived_mgmt %}
           vrrp_script netbird_connected {
             script "/usr/local/sbin/netbird-connected"
             interval 5
@@ -301,6 +358,15 @@
             virtual_router_id 99
             priority {{ 200 - 10 * netbird_mgmt_peers.index(inventory_hostname) }}
             advert_int 1
+            # Unicast between the peers only, and adverts from anyone else ignored: with multicast,
+            # any host on Servers could claim the VIP (the router's return path to NetBird).
+            unicast_src_ip {{ hostvars[inventory_hostname].lan_ip | default(hostvars[inventory_hostname].ansible_host) }}
+            unicast_peer {
+          {% for h in netbird_mgmt_peers if h != inventory_hostname %}
+              {{ hostvars[h].lan_ip | default(hostvars[h].ansible_host) }}
+          {% endfor %}
+            }
+            check_unicast_src
             virtual_ipaddress {
               {{ netbird_mgmt_vip }}/24
             }
@@ -308,7 +374,36 @@
               netbird_connected
             }
           }
-      when: inventory_hostname in netbird_mgmt_peers | default([])
+          {% endif %}
+          {% if keepalived_api %}
+          vrrp_script k3s_api_up {
+            script "/usr/local/sbin/k3s-api-up"
+            interval 2
+            fall 2
+            rise 2
+          }
+          vrrp_instance k3s_api {
+            state BACKUP
+            interface {{ ansible_default_ipv4.interface }}
+            virtual_router_id 98
+            priority {{ 200 - 10 * groups['server'].index(inventory_hostname) }}
+            advert_int 1
+            unicast_src_ip {{ hostvars[inventory_hostname].lan_ip | default(hostvars[inventory_hostname].ansible_host) }}
+            unicast_peer {
+          {% for h in groups['server'] if h != inventory_hostname %}
+              {{ hostvars[h].lan_ip | default(hostvars[h].ansible_host) }}
+          {% endfor %}
+            }
+            check_unicast_src
+            virtual_ipaddress {
+              {{ api_vip }}/24
+            }
+            track_script {
+              k3s_api_up
+            }
+          }
+          {% endif %}
+      when: keepalived_mgmt or keepalived_api
       notify: Restart keepalived
 
     - name: Enable keepalived
@@ -316,7 +411,7 @@
         name: keepalived
         enabled: true
         state: started
-      when: inventory_hostname in netbird_mgmt_peers | default([])
+      when: keepalived_mgmt or keepalived_api
 
     - name: Install rack LED udev rule (stable /dev/rack-led)
       ansible.builtin.copy:

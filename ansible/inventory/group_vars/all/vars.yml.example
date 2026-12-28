@@ -65,6 +65,8 @@ adguard_ip: 10.10.20.53                          # outside the DHCP pool, added 
 # metrics 1, 2, 3...) and keepalived moves the VIP, the router's return path, to the same node.
 netbird_mgmt_peers: [k3s-srv-01, k3s-srv-02, k3s-srv-03]
 netbird_mgmt_vip: 10.10.20.10                    # floating IP, outside DHCP and node reservations
+api_vip: ""                                      # optional floating Kubernetes API address (e.g. 10.10.20.9): keepalived on
+                                                 # the servers, so kubectl/joins survive losing the first one
 netbird_overlay: 100.64.0.0/10                   # NetBird's address range (CGNAT)
 # make netbird applies these with OpenTofu (netbird/main.tf, token: netbird_api_token):
 netbird_network: Servers LAN                     # NetBird network to the Servers VLAN + pods

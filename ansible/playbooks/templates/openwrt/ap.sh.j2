@@ -76,6 +76,8 @@ uci set dropbear.@dropbear[0].PasswordAuth=off
 uci set dropbear.@dropbear[0].RootPasswordAuth=off
 uci set dropbear.@dropbear[0].Interface=mgmt   # SSH on Mgmt only
 uci commit
+# A bridge, not a router: a Wi-Fi client sending to the AP's MAC must not get routed into Mgmt.
+printf 'net.ipv4.ip_forward=0\nnet.ipv6.conf.all.forwarding=0\n' > /etc/sysctl.d/99-ap-no-routing.conf
 # No LuCI either: a fresh install has no root password, and the AP is managed over SSH.
 for s in dnsmasq odhcpd firewall uhttpd; do /etc/init.d/$s disable 2>/dev/null || true; done
 echo "AP staged: reboot. It comes back on Mgmt ({{ mgmt.net }}.x via DHCP)."
