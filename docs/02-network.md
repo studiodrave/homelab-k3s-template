@@ -113,10 +113,14 @@ it stays in the gitignored `openwrt/` folder: print it, don't commit or share it
 
 | Port | Mode | VLANs |
 |---|---|---|
-| 1 (to router lan1) | Trunk | 10, 20, 30, 40, 50, 99 tagged |
+| 1 (to router lan1) | Trunk | the VLANs that have a port on this switch, tagged (e.g. 20, 40, 99) |
 | 2–5 (nodes) | Access | 20 untagged (PVID 20) |
 | 6 (gaming PC) | Access | 40 untagged (PVID 40) |
-| 7–8 | spare / Trusted | 10 untagged |
+| 7–8 | spare | an unused VLAN (e.g. 999 "parking"), or 10 untagged for a wired Trusted port |
+
+Carry IoT (30) or Guest (50) on the trunk only if the switch has ports for them (a wired IoT
+hub, say). Easy Smart switches answer their admin page on every VLAN they carry, so each one
+added is one more network that can reach it: leave out the ones you don't use.
 
 Give the switch's management interface **VLAN 99** with a reservation at `10.10.99.2`,
 then remove it from VLAN 1.
