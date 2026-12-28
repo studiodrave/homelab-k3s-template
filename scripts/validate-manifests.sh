@@ -19,8 +19,22 @@ stream=$({
   for f in kubernetes/flux/*.yaml kubernetes/apps/rack-led.yaml kubernetes/apps/cloudflared.yaml kubernetes/apps/ddns.yaml kubernetes/apps/traefik-mesh-companion.yaml; do cat "$f"; echo '---'; done
 } | envsubst "$vars")
 
+# Schemas come from raw.githubusercontent.com, which throttles CI runners: keep them in a cache
+# (restored by CI between runs) and retry, so only the ones still missing are fetched again.
+cache=${KUBECONFORM_CACHE:-$HOME/.cache/kubeconform}
+mkdir -p "$cache"
 validate() {
-  kubeconform -strict -summary -ignore-missing-schemas \
+  local input; input=$(cat)
+  for attempt in 1 2 3; do
+    out=$(kubeconform_run <<<"$input" 2>&1) && { echo "$out" | tail -1; return 0; }
+    grep -q 'failed downloading schema' <<<"$out" || { echo "$out"; return 1; }
+    echo "schema download throttled (attempt $attempt), retrying in $((attempt * 20))s" >&2
+    sleep $((attempt * 20))
+  done
+  echo "$out"; return 1
+}
+kubeconform_run() {
+  kubeconform -strict -summary -ignore-missing-schemas -cache "$cache" \
     -schema-location default \
     -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
 }
