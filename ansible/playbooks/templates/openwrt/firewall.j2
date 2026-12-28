@@ -108,6 +108,15 @@ config rule
 {% endif %}
 {% if v.force_dns | default(false) %}
 
+# Plain DNS to any outside server is answered by the router (-> AdGuard) instead: devices with a
+# hardcoded resolver (8.8.8.8 TVs) keep working, filtered. DoT can't be redirected: blocked.
+config redirect
+	option name 'Force-DNS-{{ v.name }}'
+	option src '{{ v.name }}'
+	option src_dport '53'
+	option proto 'tcp udp'
+	option target 'DNAT'
+
 config rule
 	option name 'Block-External-DNS-{{ v.name }}'
 	option src '{{ v.name }}'

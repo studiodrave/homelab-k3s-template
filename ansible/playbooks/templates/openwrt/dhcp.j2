@@ -17,6 +17,12 @@ config dnsmasq
 	option leasefile '/tmp/dhcp.leases'
 	option noresolv '1'
 	option strictorder '1'
+	# Only the LAN side: without this dnsmasq also answers on the public IP, and only the
+	# firewall stood in the way.
+	list notinterface 'wan'
+{% if wan_proto | default('pppoe') != 'dhcp' %}
+	list notinterface 'modem'
+{% endif %}
 	list server '{{ adguard_ip }}'
 {% for s in upstream_dns %}
 	list server '{{ s }}'
