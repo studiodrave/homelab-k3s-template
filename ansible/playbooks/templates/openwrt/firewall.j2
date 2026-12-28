@@ -149,7 +149,10 @@ config rule
 	option name 'Allow-{{ f.name }}-{{ v.name }}'
 	option src '{{ v.name }}'
 	option dest 'servers'
-	option dest_ip '{{ f.ip }}'
+	list dest_ip '{{ f.ip }}'
+{% if f.lan_ip is defined %}
+	list dest_ip '{{ f.lan_ip }}'
+{% endif %}
 	option proto '{{ f.proto | default('tcp') }}'
 	option dest_port '{{ f.port }}'
 	option target 'ACCEPT'

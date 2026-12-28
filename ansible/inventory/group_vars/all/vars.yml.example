@@ -93,11 +93,13 @@ cloudflare_tunnel_name: homelab
 # kept current by kubernetes/apps/ddns.yaml (uncomment it, then `make bootstrap`); it reveals the
 # home IP. Each port_forwards entry becomes a WAN redirect in the rendered OpenWrt firewall, open
 # to VLANs with services or games set. Behind the ISP router, forward the same ports there too.
-# At home, add an AdGuard rewrite <name>.<domain> -> the forward's IP (the wildcard points at Traefik).
+# At home, add an AdGuard rewrite <name>.<domain> -> the forward's lan_ip, or its ip (the wildcard points at Traefik).
 direct_hosts: []                                 # names under domain, e.g. [mc]
 port_forwards: []                                # e.g. [{ name: minecraft, ip: 10.10.20.210, port: 25565, proto: tcp }]
                                                  # limit: "50/second" caps a port's total packets (Steam query ports)
 port_forward_rate: 20/minute                     # new connections per source address, per minute, on those ports
+# Optional lan_ip: a second Service for the LAN and NetBird with externalTrafficPolicy: Cluster. A
+# Local Service (real internet IPs) drops NetBird traffic unless the pod runs on the routing peer.
 
 # --- Wi-Fi ----------------------------------------------------------------------
 # wifi_radios: auto (recommended) renders openwrt/wireless.sh instead of a wireless file. Run it on
