@@ -69,6 +69,8 @@ it stays in the gitignored `openwrt/` folder: print it, don't commit or share it
    scp -O openwrt/wireless root@192.168.1.1:/etc/config/   # explicit mode only
    # with port_forwards: the firewall includes it, so copy it with the firewall file
    scp -O openwrt/port-forward-limits.nft root@192.168.1.1:/etc/
+   # ...and keep it in backups and sysupgrades (only /etc/config is kept by default)
+   ssh root@192.168.1.1 'grep -qx /etc/port-forward-limits.nft /etc/sysupgrade.conf || echo /etc/port-forward-limits.nft >> /etc/sysupgrade.conf'
    ssh root@192.168.1.1 reboot
    ```
 5. Reconnect: the router is now `10.10.10.1`. Check you can log in and reach the internet.
@@ -78,7 +80,8 @@ it stays in the gitignored `openwrt/` folder: print it, don't commit or share it
    ```
    It prints which radio got which SSIDs. Wi-Fi drops for a few seconds while it reloads.
 7. If something goes wrong, use OpenWrt failsafe mode (hold reset during boot) and restore the
-   backup you took in step 3 (same release), or reflash and copy the `/etc/config` files back.
+   backup you took in step 3 (same release), or reflash and copy the `/etc/config` files back,
+   with `port-forward-limits.nft` to `/etc/` (the firewall includes it).
 
 ## 3. Managed switch (manual, in the switch web UI)
 

@@ -15,11 +15,11 @@ set port_forward_sources {
 
 chain port_forward_limits {
 	type filter hook prerouting priority dstnat - 10; policy accept;
-	iifname { "{{ router_wan_port | default('wan') }}", "pppoe-wan" } ct state new meta l4proto . th dport { {% for f in port_forwards %}{% for proto in (f.proto | default('tcp')).split() %}{{ proto }} . {{ f.port }}{{ ", " if not loop.last }}{% endfor %}{{ ", " if not loop.last }}{% endfor %} } add @port_forward_sources { ip saddr limit rate over {{ port_forward_rate | default('20/minute') }} burst {{ port_forward_burst | default(10) }} packets } counter drop
+	iifname { "{{ router_wan_port | default('wan', true) }}", "pppoe-wan" } ct state new meta l4proto . th dport { {% for f in port_forwards %}{% for proto in (f.proto | default('tcp')).split() %}{{ proto }} . {{ f.port }}{{ ", " if not loop.last }}{% endfor %}{{ ", " if not loop.last }}{% endfor %} } add @port_forward_sources { ip saddr limit rate over {{ port_forward_rate | default('20/minute') }} burst {{ port_forward_burst | default(10) }} packets } counter drop
 {% for f in port_forwards if f.limit is defined %}
 	# {{ f.name }}: at most {{ f.limit }} packets in total, all sources (an amplification target)
 {% for proto in (f.proto | default('tcp')).split() %}
-	iifname { "{{ router_wan_port | default('wan') }}", "pppoe-wan" } {{ proto }} dport {{ f.port }} limit rate over {{ f.limit }} counter drop
+	iifname { "{{ router_wan_port | default('wan', true) }}", "pppoe-wan" } {{ proto }} dport {{ f.port }} limit rate over {{ f.limit }} counter drop
 {% endfor %}
 {% endfor %}
 }
