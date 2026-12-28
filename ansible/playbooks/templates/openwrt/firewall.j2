@@ -14,6 +14,9 @@ config defaults
 config zone
 	option name 'wan'
 	list network 'wan'
+{% if wan_proto | default('pppoe') != 'dhcp' %}
+	list network 'modem'
+{% endif %}
 	# DROP, not REJECT: under a flood, REJECT answers every junk packet (upload and CPU).
 	option input 'DROP'
 	option output 'ACCEPT'

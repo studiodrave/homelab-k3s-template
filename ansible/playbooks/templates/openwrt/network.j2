@@ -96,3 +96,13 @@ config interface 'wan'
 {% endif %}
 	option peerdns '0'
 	option ipv6 '0'
+{% if wan_proto | default('pppoe') != 'dhcp' %}
+
+# The ISP modem keeps a LAN of its own (its admin page). A DHCP lease on the WAN port next to
+# PPPoE reaches it; never the default route. Harmless if the modem hands out nothing.
+config interface 'modem'
+	option device '{{ router_wan_port | default('wan') }}'
+	option proto 'dhcp'
+	option defaultroute '0'
+	option peerdns '0'
+{% endif %}
