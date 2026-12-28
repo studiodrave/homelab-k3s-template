@@ -1,5 +1,6 @@
 # {{ ansible_managed }}
-# DSA bridge VLAN filtering: one bridge, one bridge-vlan + interface per VLAN.
+# DSA (default): one VLAN-filtering bridge, a bridge-vlan + interface per VLAN.
+# swconfig: a switch VLAN + bridge + interface per VLAN. Chosen by router_switch.
 
 config interface 'loopback'
 	option device 'lo'
@@ -10,6 +11,44 @@ config interface 'loopback'
 config globals 'globals'
 	option packet_steering '1'
 
+{% if router_switch | default('dsa') == 'swconfig' %}
+{# swconfig (older ath79/ramips boards): one switch VLAN per VLAN, the CPU port tagged in all of
+   them, and a bridge per VLAN so Wi-Fi can join it. Ports are switch port numbers. #}
+{% set sw = router_swconfig %}
+config switch
+	option name '{{ sw.name | default('switch0') }}'
+	option reset '1'
+	option enable_vlan '1'
+{% if sw.wan_port is defined %}
+
+# WAN on a switch port: its own switch VLAN, {{ sw.device }}.{{ sw.wan_vid | default(2) }} (router_wan_port).
+config switch_vlan
+	option device '{{ sw.name | default('switch0') }}'
+	option vlan '1'
+	option vid '{{ sw.wan_vid | default(2) }}'
+	option ports '{{ sw.wan_port }} {{ sw.cpu_port }}t'
+{% endif %}
+{% for v in vlans %}
+
+config switch_vlan
+	option device '{{ sw.name | default('switch0') }}'
+{# vlan is a table index (small switches have 16 entries), vid the VLAN ID #}
+	option vlan '{{ loop.index + 1 }}'
+	option vid '{{ v.id }}'
+	option ports '{{ sw.cpu_port }}t{% for p in router_trunk_ports %} {{ p }}{{ "" if v.name == trunk_untagged | default("") else "t" }}{% endfor %}{% for p in router_access_ports[v.name] | default([]) %} {{ p }}{% endfor %}'
+
+config device
+	option name 'br-{{ v.name }}'
+	option type 'bridge'
+	list ports '{{ sw.device }}.{{ v.id }}'
+
+config interface '{{ v.name }}'
+	option device 'br-{{ v.name }}'
+	option proto 'static'
+	option ipaddr '{{ v.net }}.1'
+	option netmask '255.255.255.0'
+{% endfor %}
+{% else %}
 config device
 	option name 'br-lan'
 	option type 'bridge'
@@ -35,6 +74,7 @@ config interface '{{ v.name }}'
 	option ipaddr '{{ v.net }}.1'
 	option netmask '255.255.255.0'
 {% endfor %}
+{% endif %}
 
 # Return path for NetBird remote admin: the keepalived VIP follows the active routing peer.
 config route
@@ -46,7 +86,7 @@ config route
 # wan_proto dhcp: the router sits behind the ISP's router (double NAT, nothing forwarded to it).
 # IPv4 only (IPv6 is out of scope for v1).
 config interface 'wan'
-	option device 'wan'
+	option device '{{ router_wan_port | default('wan') }}'
 {% if wan_proto | default('pppoe') == 'dhcp' %}
 	option proto 'dhcp'
 {% else %}
@@ -56,3 +96,13 @@ config interface 'wan'
 {% endif %}
 	option peerdns '0'
 	option ipv6 '0'
+{% if wan_proto | default('pppoe') != 'dhcp' %}
+
+# The ISP modem keeps a LAN of its own (its admin page). A DHCP lease on the WAN port next to
+# PPPoE reaches it; never the default route. Harmless if the modem hands out nothing.
+config interface 'modem'
+	option device '{{ router_wan_port | default('wan') }}'
+	option proto 'dhcp'
+	option defaultroute '0'
+	option peerdns '0'
+{% endif %}

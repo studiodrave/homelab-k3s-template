@@ -43,6 +43,32 @@ and each release can rename them. So `wifi_radios` in `vars.yml` has two modes:
   `vars.yml.example`). You get a full `openwrt/wireless` file. Full control, but you re-check the
   paths after every release change.
 
+### Wi-Fi on a separate access point (`wifi_ap: true`)
+
+When the router's radios are dead, weak or in the wrong room, let a second OpenWrt device
+broadcast every network and keep the router wired-only. Any OpenWrt-supported router works as the
+AP; its CPU only bridges, so an old or cheap one is fine.
+
+1. Flash OpenWrt on it. Set `wifi_ap: true` and `wifi_radios: auto`, add one more port to
+   `router_trunk_ports`, and a `dhcp_reservations` entry with the AP's LAN MAC on Mgmt
+   (e.g. `10.10.99.3`). Render, and apply the router's `network` and `dhcp` (section 2).
+2. Plug the AP's **LAN** port into the router's new trunk port. The router can reach the AP's
+   stock `192.168.1.1` from there only if that port is not yet a trunk, so do steps 3-4 with your
+   laptop on the AP directly, or before you apply the router's new `network`.
+3. Give the AP your SSH key (`/etc/dropbear/authorized_keys`): `ap.sh` turns passwords off.
+4. Run, in this order:
+   ```sh
+   ssh root@192.168.1.1 sh -s < openwrt/wireless.sh
+   ssh root@192.168.1.1 sh -s < openwrt/ap.sh && ssh root@192.168.1.1 reboot
+   ```
+   Every AP port becomes a trunk (Mgmt untagged when `trunk_untagged: mgmt`, the Wi-Fi VLANs
+   tagged), and the AP stops doing DHCP, DNS and firewalling. It comes back on its Mgmt address.
+5. Turn the router's own radios off:
+   `ssh root@10.10.10.1 'for r in $(uci show wireless | sed -n "s/^wireless\.\([^.]*\)=wifi-device$/\1/p"); do uci set wireless.$r.disabled=1; done; uci commit wireless; wifi reload'`
+
+Later Wi-Fi changes (SSIDs, keys): re-render and run `wireless.sh` on the AP
+(`ssh -J root@10.10.10.1 root@10.10.99.3 sh -s < openwrt/wireless.sh`).
+
 The same run writes `openwrt/wifi-cards.html`: a printable card with a QR code per network in
 `wifi_qr` (phone cameras join by scanning it). It contains the passphrases, like the UCI files, so
 it stays in the gitignored `openwrt/` folder: print it, don't commit or share it. Needs `qrencode`
@@ -56,8 +82,8 @@ it stays in the gitignored `openwrt/` folder: print it, don't commit or share it
 > can hang the router at boot. To migrate, copy individual `/etc/config/*` files (or re-render
 > these) and re-apply them.
 
-1. Connect your laptop to **router port lan2–lan4**. Those ports become Trusted access ports,
-   so you keep access after the switch to VLANs.
+1. Connect your laptop to a port listed in **`router_access_ports.trusted`**. It stays a Trusted
+   access port, so you keep access after the switch to VLANs.
 2. Give the router your SSH key first, and check you can log in with it: in LuCI, **System →
    Administration → SSH-Keys**, paste your public key (`~/.ssh/id_ed25519.pub`). The rendered
    `dropbear` turns password logins off, so the key is your way in (LuCI keeps the root password).

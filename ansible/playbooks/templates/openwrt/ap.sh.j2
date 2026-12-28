@@ -1,0 +1,81 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# wifi_ap: true. Turns a freshly flashed OpenWrt device into a dumb access point: every Ethernet
+# port becomes a trunk to one of the router's router_trunk_ports, Mgmt gets a DHCP address (add a
+# dhcp_reservations entry for it), the Wi-Fi VLANs are bridged, and the AP does no routing, DHCP
+# or firewalling. Handles both switch drivers: swconfig (older ath79 boards) and DSA.
+# Over the stock LAN (192.168.1.1): wireless.sh FIRST (its `wifi reload` would otherwise apply
+# this script's network half-way and cut the session), then this, then reboot:
+#   ssh root@192.168.1.1 sh -s < openwrt/wireless.sh
+#   ssh root@192.168.1.1 sh -s < openwrt/ap.sh && ssh root@192.168.1.1 reboot
+# The AP drops 192.168.1.1 and comes back on Mgmt. Not idempotent: reflash/reset to run it again.
+set -eu
+[ -n "$(uci -q get network.lan)" ] || { echo "no 'lan' interface: run this on a fresh install" >&2; exit 1; }
+BR=$(uci show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p")   # the stock br-lan device section
+{% set wifi_vlans = vlans | selectattr('name', 'in', wifi_ssids.keys() | list) | list %}
+{% set mgmt = vlans | selectattr('name', 'equalto', 'mgmt') | first %}
+{% set mgmt_untagged = trunk_untagged | default('') == 'mgmt' %}
+
+if uci -q get network.@switch[0] >/dev/null; then
+  # swconfig: the CPU port is the one tagged in the stock LAN VLAN ("0t"), its device is eth0.N.
+  CPU=$(uci get network.@switch_vlan[0].ports | tr ' ' '\n' | sed -n 's/t$//p' | head -n 1)
+  ETH=$(uci get "network.$BR.ports" | xargs -n1 | head -n 1 | cut -d. -f1)
+  [ -n "$CPU" ] || { echo "no tagged CPU port in the stock switch config: set it up by hand" >&2; exit 1; }
+  # Stock configs tag only CPU ports (two on some boards, e.g. '0t' and '6t'): keep the untagged ones.
+  PORTS=$(uci show network | sed -n "s/^network\.@switch_vlan\[[0-9]*\]\.ports='\(.*\)'$/\1/p" | tr ' ' '\n' | grep -v 't$' | sort -u | xargs)
+  while uci -q delete network.@switch_vlan[0]; do :; done
+  i=0
+  # vlan id tagged? (Mgmt untagged when the router's trunk sends it untagged)
+  for v in {{ mgmt.id }}:{{ 'u' if mgmt_untagged else 't' }}{% for v in wifi_vlans %} {{ v.id }}:t{% endfor %}; do
+    i=$((i + 1)); id=${v%:*}
+    sfx=""; [ "${v#*:}" = t ] && sfx=t
+    p=""; for n in $PORTS; do p="$p $n$sfx"; done
+    s=$(uci add network switch_vlan)
+    uci set "network.$s.device=$(uci get network.@switch[0].name)"
+    uci set "network.$s.vlan=$i"
+    uci set "network.$s.vid=$id"
+    uci set "network.$s.ports=${CPU}t$p"
+  done
+  MAC=$(uci -q get "network.$BR.macaddr" || true)   # the board's LAN MAC, if it overrides eth0's
+  uci delete "network.$BR"
+  dev() { echo "$ETH.$1"; }
+else
+  # DSA: one VLAN-filtering bridge over the stock br-lan ports (the WAN port joins it too).
+  PORTS="$(uci get "network.$BR.ports" | xargs) $(uci -q get network.wan.device || true)"
+  for v in {{ mgmt.id }}:{{ 'u' if mgmt_untagged else 't' }}{% for v in wifi_vlans %} {{ v.id }}:t{% endfor %}; do
+    s=$(uci add network bridge-vlan)
+    uci set "network.$s.device=br-lan"
+    uci set "network.$s.vlan=${v%:*}"
+    m=${v#*:}; [ "$m" = u ] && m='u*'   # untagged + PVID
+    for n in $PORTS; do uci add_list "network.$s.ports=$n:$m"; done
+  done
+  uci -q delete "network.$BR.ports"
+  for n in $PORTS; do uci add_list "network.$BR.ports=$n"; done
+  dev() { echo "br-lan.$1"; }
+fi
+
+for s in lan wan wan6; do uci -q delete "network.$s" || true; done
+uci set network.mgmt=interface
+uci set network.mgmt.device="$(dev {{ mgmt.id }})"
+uci set network.mgmt.proto=dhcp
+[ -z "${MAC:-}" ] || uci set network.mgmt.macaddr="$MAC"   # the Mgmt DHCP reservation uses the LAN MAC
+{% for v in wifi_vlans %}
+# {{ v.name }}: bridged to the Wi-Fi only, no address on the AP.
+uci set network.br_{{ v.name }}=device
+uci set network.br_{{ v.name }}.name=br-{{ v.name }}
+uci set network.br_{{ v.name }}.type=bridge
+uci set network.br_{{ v.name }}.ipv6=0   # no link-local address: Wi-Fi clients can't reach the AP itself
+uci add_list network.br_{{ v.name }}.ports="$(dev {{ v.id }})"
+uci set network.{{ v.name }}=interface
+uci set network.{{ v.name }}.device=br-{{ v.name }}
+uci set network.{{ v.name }}.proto=none
+{% endfor %}
+
+uci set system.@system[0].hostname=ap
+uci set dropbear.@dropbear[0].PasswordAuth=off
+uci set dropbear.@dropbear[0].RootPasswordAuth=off
+uci set dropbear.@dropbear[0].Interface=mgmt   # SSH on Mgmt only
+uci commit
+# No LuCI either: a fresh install has no root password, and the AP is managed over SSH.
+for s in dnsmasq odhcpd firewall uhttpd; do /etc/init.d/$s disable 2>/dev/null || true; done
+echo "AP staged: reboot. It comes back on Mgmt ({{ mgmt.net }}.x via DHCP)."
