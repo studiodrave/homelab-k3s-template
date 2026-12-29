@@ -37,6 +37,9 @@ spec:
       # Without this, pods on a dead node stay Terminating forever and their volume never
       # moves: this is what makes "a node died" heal on its own.
       nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod
+      # After a node dies every volume rebuilds at once (default 5 per node), on nodes that just
+      # took over its pods. 2 keeps the rebuild going without piling on.
+      concurrentReplicaRebuildPerNodeLimit: 2
     defaultBackupStore:
       backupTarget: ${LONGHORN_BACKUP_TARGET}
       backupTargetCredentialSecret: longhorn-backup   # seeded by ansible bootstrap

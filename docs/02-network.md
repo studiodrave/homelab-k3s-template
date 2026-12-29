@@ -97,6 +97,9 @@ it stays in the gitignored `openwrt/` folder: print it, don't commit or share it
    scp -O openwrt/port-forward-limits.nft root@192.168.1.1:/etc/
    # ...and keep it in backups and sysupgrades (only /etc/config is kept by default)
    ssh root@192.168.1.1 'grep -qx /etc/port-forward-limits.nft /etc/sysupgrade.conf || echo /etc/port-forward-limits.nft >> /etc/sysupgrade.conf'
+   # DNS failover (AdGuard or upstream_dns), every minute from cron, kept across sysupgrades
+   scp -O openwrt/dns-failover.sh root@192.168.1.1:/usr/sbin/dns-failover
+   ssh root@192.168.1.1 'chmod 755 /usr/sbin/dns-failover; echo "* * * * * /usr/sbin/dns-failover" >> /etc/crontabs/root; /etc/init.d/cron enable; echo /usr/sbin/dns-failover >> /etc/sysupgrade.conf'
    ssh root@192.168.1.1 reboot
    ```
 5. Reconnect: the router is now `10.10.10.1`. Check you can log in and reach the internet.
@@ -140,12 +143,17 @@ cable into a spare port lands on Trusted without the Wi-Fi password.
 ## DNS flow
 
 ```
-Trusted  ──► AdGuard 10.10.20.53 (direct; router as backup)
-others   ──► router dnsmasq ──► AdGuard ──(no answer)──► 1.1.1.1 / 9.9.9.9
+every VLAN ──► router dnsmasq ──► AdGuard 10.10.20.53
+                                   └─(AdGuard down, within a minute)─► 1.1.1.1 / 9.9.9.9
 ```
 
-- The router's `strictorder` setting tries AdGuard first and only uses upstream when AdGuard
-  doesn't answer. If the cluster is down, DNS keeps working; ads leak through until it's back.
+- Clients only ever get the router as DNS. The router forwards to AdGuard alone while it
+  answers; `/usr/sbin/dns-failover` (cron, every minute) swaps in `upstream_dns` when AdGuard
+  stops answering and back when it returns, logged as `dns-failover`. If the cluster is down,
+  DNS keeps working; ads leak through until it's back. (dnsmasq's `strictorder` with AdGuard
+  first did not fall back: lookups waited on the dead server. Nor do clients given AdGuard
+  directly, with the router as a second server: many wait on the first one every time.)
+  Test it: scale AdGuard to 0, check `uci get dhcp.@dnsmasq[0].server` switches, scale back.
 - `rebind_domain` lets `*.your-domain` resolve to private IPs.
 - In AdGuard, add one **DNS rewrite**: `*.your-domain → 10.10.20.200` (Traefik). That makes
   every service reachable by name on the LAN.

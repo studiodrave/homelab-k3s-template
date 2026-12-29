@@ -38,6 +38,12 @@
         mode: "0600"
       when: port_forwards | default([]) | length > 0
 
+    - name: Render the DNS failover script (AdGuard or the public resolvers)
+      ansible.builtin.template:
+        src: openwrt/dns-failover.sh.j2
+        dest: "{{ out_dir }}/dns-failover.sh"
+        mode: "0600"
+
     - name: Render the access point script (wifi_ap)
       ansible.builtin.template:
         src: openwrt/ap.sh.j2
