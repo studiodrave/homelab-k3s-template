@@ -29,6 +29,15 @@ expect "$fw" " trusted modem" router-firewall
 ! grep -q " guest modem" <<< "$fw" || { echo "FAIL (router-firewall): guest reaches the modem"; exit 1; }
 echo "ok: router, firewall (modem zone)"
 
+# DNS: dnsmasq has AdGuard alone (no strictorder), dns-failover swaps in upstream_dns.
+servers=$(grep -c "list server" "$OUT/fw/dhcp")
+[ "$servers" = 1 ] || { echo "FAIL (router-dns): $servers dnsmasq servers, expected 1 (AdGuard)"; exit 1; }
+! grep -q "strictorder '1'" "$OUT/fw/dhcp" || { echo "FAIL (router-dns): strictorder still on"; exit 1; }
+sh -n "$OUT/fw/dns-failover.sh" || { echo "FAIL (router-dns): dns-failover.sh is not valid sh"; exit 1; }
+grep -q "^ADGUARD=" "$OUT/fw/dns-failover.sh" || { echo "FAIL (router-dns): dns-failover.sh misses AdGuard"; exit 1; }
+grep -q "^FALLBACK=\"[0-9]" "$OUT/fw/dns-failover.sh" || { echo "FAIL (router-dns): dns-failover.sh misses the fallback"; exit 1; }
+echo "ok: router, DNS failover"
+
 render sw '{"router_switch": "swconfig", "router_swconfig": {"name": "switch0", "device": "eth0", "cpu_port": 0, "wan_port": 1}, "router_wan_port": "eth0.2", "router_trunk_ports": [2], "router_access_ports": {"trusted": [3, 4], "gaming": [5]}, "trunk_untagged": "mgmt"}'
 out=$(parse "$OUT/sw/network")
 expect "$out" "network.wan.device='eth0.2'" router-swconfig

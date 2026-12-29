@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# dnsmasq forwards to AdGuard first; strictorder falls back upstream only when AdGuard
+# dnsmasq forwards to AdGuard; dns-failover (cron, every minute) switches to upstream_dns when AdGuard
 # doesn't answer, so DNS survives a cluster outage (ads leak until it's back).
 
 config dnsmasq
@@ -16,17 +16,14 @@ config dnsmasq
 	option readethers '1'
 	option leasefile '/tmp/dhcp.leases'
 	option noresolv '1'
-	option strictorder '1'
+	option strictorder '0'   # one server at a time: /usr/sbin/dns-failover picks AdGuard or the fallback
 	# Only the LAN side: without this dnsmasq also answers on the public IP, and only the
 	# firewall stood in the way.
 	list notinterface 'wan'
 {% if wan_proto | default('pppoe') != 'dhcp' %}
 	list notinterface 'modem'
 {% endif %}
-	list server '{{ adguard_ip }}'
-{% for s in upstream_dns %}
-	list server '{{ s }}'
-{% endfor %}
+	list server '{{ adguard_ip }}'   # /usr/sbin/dns-failover swaps in upstream_dns while AdGuard is down
 {% for v in vlans %}
 
 config dhcp '{{ v.name }}'
@@ -34,9 +31,6 @@ config dhcp '{{ v.name }}'
 	option start '100'
 	option limit '100'
 	option leasetime '12h'
-{% if v.dns | default('router') == 'adguard' %}
-	list dhcp_option '6,{{ adguard_ip }},{{ v.net }}.1'
-{% endif %}
 {% endfor %}
 
 config dhcp 'wan'

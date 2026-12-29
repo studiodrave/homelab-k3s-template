@@ -1,0 +1,16 @@
+#!/bin/sh
+# {{ ansible_managed }}
+# Router DNS upstream: AdGuard alone while it answers, the public resolvers when it doesn't.
+# Runs every minute from cron (/etc/crontabs/root). strictorder kept waiting on a dead AdGuard
+# instead of falling back, so the choice is made here, out of band, and dnsmasq only ever has
+# servers that answer. Install: /usr/sbin/dns-failover (listed in /etc/sysupgrade.conf).
+ADGUARD={{ adguard_ip }}
+FALLBACK="{{ upstream_dns | join(' ') }}"
+if nslookup cloudflare.com "$ADGUARD" >/dev/null 2>&1; then want="$ADGUARD"; else want="$FALLBACK"; fi
+have="$(uci -q get dhcp.@dnsmasq[0].server)"
+[ "$have" = "$want" ] && exit 0
+uci -q delete dhcp.@dnsmasq[0].server
+for s in $want; do uci add_list dhcp.@dnsmasq[0].server="$s"; done
+uci commit dhcp
+/etc/init.d/dnsmasq reload
+logger -t dns-failover "upstream now: $want"

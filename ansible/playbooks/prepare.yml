@@ -289,6 +289,28 @@
         mode: "0755"
       when: inventory_hostname in groups['server'] | default([])
 
+    # Without reservations a node that inherits a failed node's pods can run out of memory and
+    # freeze (SSH included), taking etcd's quorum with it. Reserve room for the OS and k3s and let
+    # the kubelet evict pods before the kernel thrashes. Applies on the next k3s restart.
+    - name: Create the k3s config drop-in directory
+      ansible.builtin.file:
+        path: /etc/rancher/k3s/config.yaml.d
+        state: directory
+        mode: "0755"
+      tags: [kubelet]
+
+    - name: Kubelet memory reservations and eviction (k3s config drop-in)
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/config.yaml.d/50-kubelet.yaml
+        mode: "0600"
+        content: |
+          # Managed by Ansible (prepare.yml). Merged into config.yaml by k3s.
+          kubelet-arg+:
+            - system-reserved=cpu=250m,memory=512Mi
+            - kube-reserved=cpu=250m,memory=1Gi
+            - eviction-hard=memory.available<500Mi,nodefs.available<10%
+      tags: [kubelet]
+
     - name: Kubernetes API audit policy (servers)
       ansible.builtin.copy:
         dest: /etc/rancher/k3s/audit-policy.yaml
