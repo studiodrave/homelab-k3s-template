@@ -48,7 +48,7 @@ spec:
         - name: companion
           # Pre-move path (repo is now studiodrave/meshpost): it gets every tag until 3.0,
           # while ghcr.io/studiodrave/meshpost has no release tags yet.
-          image: ghcr.io/wolf-infra/traefik-mesh-companion:2.0.0@sha256:7ad351cecae0c72a495d9b026c1199e5b1ee722484b3dd4eeb3a2774af0c4a0f
+          image: ghcr.io/wolf-infra/traefik-mesh-companion:2.1.0@sha256:53ecfa3b63256ed724d8c1eb52ef8946c7486e3a83d5cc505b2edcfa00aeba86
           env:
             - { name: WATCHER, value: kubernetes }
             - { name: DRY_RUN, value: "false" }
