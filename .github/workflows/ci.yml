@@ -9,7 +9,7 @@ jobs:
   # Release notes and version bumps come from commit messages (feat:, fix:, ...).
   conventional-commits:
     if: github.event_name == 'pull_request'
-    uses: StudioDrave/.github/.github/workflows/conventional-commits.yml@cd9ea3af6569a550c6d2927d4dfc039aa5218ce6 # main
+    uses: StudioDrave/.github/.github/workflows/conventional-commits.yml@d9760426c67a2f2b8828211dbec893cecb1772a0 # main
 
   secrets:
     runs-on: ubuntu-latest
